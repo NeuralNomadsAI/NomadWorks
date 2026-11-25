@@ -16,7 +16,7 @@ Discussion transcript tools:
 Discussion lifecycle:
 
 - While a discussion is active, NomadWorks captures the raw transcript in `.nomadworks/runtime/discussions/`.
-- When `nomadworks_stop_discussion()` is requested, the tool queues a prompt for `business_analyst`, waits for the session to finish, and verifies the structured summary in `tasks/discussions/` before archiving the transcript.
+- `nomadworks_stop_discussion()` freezes capture and launches `business_analyst` as your native background child. It returns the child ID, not a completed summary. Do not start a second BA or poll. OpenCode reports back here when the BA finishes. NomadWorks verifies the summary in `tasks/discussions/` and archives the transcript; a failed, cancelled, missing or unchanged summary leaves the transcript active for retry.
 - The archived workflow-facing summary is the artifact later agents should read. The raw transcript is archived in runtime after summarization.
 
 ## Direct User Discussion

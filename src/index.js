@@ -5,6 +5,9 @@ import YAML from "yaml";
 import ignore from "ignore";
 import { execFileSync } from "node:child_process";
 
+import { busyLegacyRunners, workflowOwnership } from "./workflow.js";
+import { ensureRunnerDepth } from "./project-config.js";
+import { specialistBarrier, specialistRoles } from "./specialists.js";
 import { Plugin } from "@opencode/plugin";
 import { nomadworks_validate_logic } from "./validate_logic.js";
 
@@ -17,8 +20,24 @@ const MINI_MODE_AGENTS = new Set(["product_manager", "business_analyst", "tech_l
 const NOMADWORKS_DIRNAME = ".nomadworks";
 const LEGACY_NOMADWORKS_DIRNAME = ".codenomad";
 
-const activeWorkflows = new Map();
 const closingDiscussions = new Set();
+
+const roleTags = new Map(Object.entries({
+  product_manager: "PMA", workflow_runner: "WR", tech_lead: "TL", business_analyst: "BA",
+  developer: "DEV", technical_architect: "TA", qa_engineer: "QA", ui_ux_designer: "UX"
+}));
+
+function childTitle(agent, description) {
+  const words = agent.split(/[^a-z0-9]+/i).filter(Boolean);
+  const initials = words.map(word => word[0]).join("");
+  const tag = roleTags.get(agent) ?? (initials.length > 1 ? initials : words[0] || "SA")
+    .slice(0, 3).padEnd(2, "A").toUpperCase();
+  const prefix = `[${tag}]`;
+  const title = description.trimStart();
+  return title.toUpperCase().startsWith(prefix)
+    ? `${prefix} ${title.slice(prefix.length).trimStart()}`.trimEnd()
+    : `${prefix} ${title}`.trimEnd();
+}
 
 function checkoutRoot(directory) {
   const root = (() => {
@@ -215,38 +234,6 @@ function modelReference(provider, model, variant) {
     ...(suffix || variant ? { variant: suffix || variant } : {}) };
 }
 
-function readTaskMetadata(taskPath, worktree) {
-  if (!taskPath) return {};
-
-  const absoluteTaskPath = path.isAbsolute(taskPath)
-    ? taskPath
-    : path.join(worktree, taskPath);
-
-  if (!fs.existsSync(absoluteTaskPath)) return {};
-
-  try {
-    const raw = fs.readFileSync(absoluteTaskPath, "utf8");
-    const { data } = parseFrontmatter(raw);
-    return {
-      complexity: typeof data.complexity === "string" ? data.complexity.trim().toLowerCase() : undefined,
-      track: typeof data.track === "string" ? data.track.trim().toLowerCase() : undefined,
-      slice: typeof data.slice === "string" ? data.slice.trim().toLowerCase() : undefined,
-      status: typeof data.status === "string" ? data.status.trim().toLowerCase() : undefined
-    };
-  } catch {
-    return {};
-  }
-}
-
-function hasActiveImplementationWorkflow(worktree) {
-  for (const workflow of activeWorkflows.values()) {
-    if (workflow.worktree === worktree && workflow.track === "implementation") {
-      return true;
-    }
-  }
-  return false;
-}
-
 function slugifyTitle(input) {
   return input
     .toLowerCase()
@@ -382,14 +369,6 @@ function messageText(message) {
     .map(part => part.text.trim()).filter(Boolean).join("\n\n");
 }
 
-function finalReply(messages, promptID) {
-  const index = messages.findIndex(message => message.id === promptID);
-  if (index < 0) return "";
-  return messages.slice(index + 1).reverse()
-    .filter(message => message.type === "assistant")
-    .map(messageText).find(Boolean) || "";
-}
-
 function appendConversationMessages(worktree, sessionID, messages) {
   const registry = loadDiscussionRegistry(worktree);
   const discussion = registry.active[sessionID];
@@ -412,29 +391,26 @@ function appendConversationMessages(worktree, sessionID, messages) {
   return added;
 }
 
-async function summarizeDiscussionWithBA(ctx, worktree, discussion, signal) {
-  const transcriptPath = path.join(worktree, discussion.transcriptPath);
-  const summaryPath = path.join(worktree, discussion.summaryPath);
-  const summaryDir = path.dirname(summaryPath);
-  if (!fs.existsSync(summaryDir)) fs.mkdirSync(summaryDir, { recursive: true });
+function summaryAcknowledgement(discussion) {
+  return [
+    `Summary requested for ${discussion.id}.`,
+    `Target path: ${discussion.summaryPath}`,
+    "Status: In progress. You’ll receive an update in this session when the Business Analyst finishes.",
+    "If your next step depends on the summary, you can wait for that update. Otherwise, you can continue with unrelated work.",
+    ...(discussion.childID ? [`BA child: ${discussion.childID}`] : [])
+  ].join("\n");
+}
 
-  const hasExistingSummary = fs.existsSync(summaryPath);
-  const priorMtimeMs = hasExistingSummary ? fs.statSync(summaryPath).mtimeMs : null;
-  const { id: sessionID } = await ctx.session.create({
-    title: `Discussion Summary: ${discussion.id}`,
-    agent: "business_analyst",
-    location: { directory: worktree }
-  }, { signal });
-
-  const promptText = [
-    "[Agent Message] From: product_manager To: business_analyst",
+function summaryBrief(discussion) {
+  return [
+    `[Agent Message] From: ${discussion.agent} To: business_analyst`,
     "",
     "Read the full runtime discussion transcript and convert it into a workflow-ready discussion summary.",
     "",
     `Discussion ID: ${discussion.id}`,
     `Discussion Title: ${discussion.title}`,
     `Source transcript: ${discussion.transcriptPath}`,
-    hasExistingSummary ? `Existing summary to update: ${discussion.summaryPath}` : "Existing summary to update: (none)",
+    discussion.priorMtimeMs != null ? `Existing summary to update: ${discussion.summaryPath}` : "Existing summary to update: (none)",
     `Write the final summary to this exact file path: ${discussion.summaryPath}`,
     "",
     "Do not return the full summary in chat. Write it into the target file and then return only a short confirmation that includes:",
@@ -512,16 +488,6 @@ async function summarizeDiscussionWithBA(ctx, worktree, discussion, signal) {
     "If a later agent could make a wrong decision because a detail was omitted, that omission is a failure."
   ].join("\n");
 
-  try {
-    await ctx.session.prompt({ sessionID, text: promptText }, { signal });
-    await ctx.session.wait({ sessionID }, { signal });
-    signal?.throwIfAborted();
-    const session = await ctx.session.get({ sessionID }, { signal });
-    if (session.outcome !== "succeeded") throw new Error(`Business Analyst run ${session.outcome || "did not complete"}.`);
-    return { summaryPath, hasExistingSummary, priorMtimeMs };
-  } finally {
-    if (signal?.aborted) await ctx.session.interrupt({ sessionID, resume: false }).catch(console.error);
-  }
 }
 
 function archiveDiscussionTranscript(worktree, transcriptRelativePath) {
@@ -536,15 +502,15 @@ function archiveDiscussionTranscript(worktree, transcriptRelativePath) {
   return targetPath;
 }
 
-async function finalizeClosingDiscussion(ctx, worktree, sessionID, discussion, signal) {
-  const { summaryPath, hasExistingSummary, priorMtimeMs } = await summarizeDiscussionWithBA(ctx, worktree, discussion, signal);
+function finalizeClosingDiscussion(worktree, sessionID, discussion) {
+  const summaryPath = path.join(worktree, discussion.summaryPath);
   if (!fs.existsSync(summaryPath)) {
     throw new Error(`Discussion summary was not written to ${discussion.summaryPath}`);
   }
 
-  if (hasExistingSummary) {
+  if (discussion.priorMtimeMs != null) {
     const currentMtimeMs = fs.statSync(summaryPath).mtimeMs;
-    if (currentMtimeMs <= priorMtimeMs) {
+    if (currentMtimeMs <= discussion.priorMtimeMs) {
       throw new Error(`Discussion summary file was not updated at ${discussion.summaryPath}`);
     }
   }
@@ -840,42 +806,53 @@ async function setupNomadWorks(ctx) {
 
     repoCfg = applyTeamConfigRules(repoCfg);
     operatingTeamMode = getOperatingTeamMode(repoCfg);
+    if (repoCfg.enabled === true && operatingTeamMode === "full") {
+      try {
+        ensureRunnerDepth(worktree, fs.realpathSync(location.directory));
+      } catch (err) {
+        configError = err.message;
+        console.error("[NomadWorks] Full-team setup:", configError);
+      }
+    }
     scaffoldNomadworksReadmes(worktree);
     syncGeneratedPolicies(worktree, repoCfg);
     agentSnapshot = compileAgents();
   }
 
-  const canRunWorkflow = () => Boolean(agentSnapshot.workflow_runner) && operatingTeamMode === "full";
-  const monitorWorkflow = async (sessionID, tracking) => {
-    const identifier = tracking.taskPath || sessionID;
-    let notification;
-    try {
-      while (true) {
-        const admission = tracking.admission;
-        const receipt = await admission;
-        await ctx.session.wait({ sessionID }, { signal });
-        signal.throwIfAborted();
-        if (tracking.admission !== admission) continue;
-        const session = await ctx.session.get({ sessionID }, { signal });
-        const messages = session.outcome === "succeeded" ? await ctx.session.context({ sessionID }, { signal }) : [];
-        if (tracking.admission !== admission) continue;
-        if (session.outcome !== "succeeded") throw new Error(session.outcome || "execution did not complete");
-        const reply = finalReply(messages, receipt.id);
-        if (!reply) throw new Error("no final assistant reply was found for the latest prompt");
-        notification = `[NomadFlow Notification] Workflow Runner has finished work for: ${identifier}.\n\nFINAL SUMMARY FROM RUNNER:\n${reply}`;
-        break;
-      }
-    } catch (err) {
-      notification = `[NomadFlow Error] Workflow Runner did not complete ${identifier}: ${err.message}`;
-    } finally {
-      if (activeWorkflows.get(sessionID) === tracking) activeWorkflows.delete(sessionID);
-    }
-    if (!signal.aborted) {
-      await ctx.session.prompt({ sessionID: tracking.pmaSessionId, text: notification, delivery: "queue" }, { signal })
-        .catch(err => console.error("[NomadFlow] Failed to notify PMA:", err));
-    }
-  };
+  const ownership = workflowOwnership(worktree);
+  const barrier = specialistBarrier(ctx, signal, childTitle);
+  function restoreDiscussion(parent, discussion, reason) {
+    const registry = loadDiscussionRegistry(worktree);
+    const entry = registry.active[parent];
+    if (entry?.id !== discussion.id || entry.status !== "summarizing" || entry.childID !== discussion.childID) return;
+    setDiscussionStatus(path.join(worktree, entry.transcriptPath), "active");
+    entry.status = "active";
+    entry.lastSummaryError = reason;
+    delete entry.childID;
+    saveDiscussionRegistry(worktree, registry);
+  }
 
+  function settleSummary(parent, childID, outcome) {
+    const entry = loadDiscussionRegistry(worktree).active[parent];
+    if (entry?.status !== "summarizing" || entry.childID !== childID) return;
+    try {
+      if (outcome !== "succeeded") throw new Error(`BA child ${outcome}.`);
+      finalizeClosingDiscussion(worktree, parent, entry);
+    } catch (error) {
+      restoreDiscussion(parent, entry, error.message);
+      console.warn(`[NomadWorks] Discussion ${entry.id} remains active: ${error.message}`);
+    }
+  }
+
+  async function reconcileSummary(parent, entry) {
+    if (entry.childID) {
+      const child = await ctx.session.get({ sessionID: entry.childID });
+      if (child?.parentID === parent && child.outcome &&
+          !(child.time?.busy > (child.time?.idle ?? 0))) settleSummary(parent, entry.childID, child.outcome);
+    } else if (!closingDiscussions.has(path.join(worktree, entry.transcriptPath))) {
+      restoreDiscussion(parent, entry, "No BA child was recorded. Retry Stop Discussion.");
+    }
+  }
   const tools = {
     nomadworks_init: tool({
       description: "Initialize the NomadWorks workflow and CodeMap in the current repository",
@@ -1099,154 +1076,76 @@ async function setupNomadWorks(ctx) {
       }
     }),
     nomadworks_stop_discussion: tool({
-      description: "Stop the automatic discussion transcript for this session",
+      description: "Freeze this session's transcript and launch a background Business Analyst child to summarize it",
       args: {},
       async execute(args, context) {
         const { sessionID } = context;
         if (!sessionID) return "Error: Session ID not found in context.";
 
-        const discussionRegistry = loadDiscussionRegistry(worktree);
-        const existing = discussionRegistry.active[sessionID];
+        let discussionRegistry = loadDiscussionRegistry(worktree);
+        let existing = discussionRegistry.active[sessionID];
         if (!existing) {
           return "FAIL: No active discussion exists for this session.";
         }
         const discussionPath = path.join(context.worktree, existing.transcriptPath);
-        if (closingDiscussions.has(discussionPath)) return "FAIL: This discussion is already being summarized.";
+        if (closingDiscussions.has(discussionPath)) return summaryAcknowledgement(existing);
         closingDiscussions.add(discussionPath);
+        let startedHere = false;
 
         try {
+          if (existing.status === "summarizing" && existing.childID) {
+            await reconcileSummary(sessionID, existing);
+            discussionRegistry = loadDiscussionRegistry(worktree);
+            const latest = discussionRegistry.active[sessionID];
+            if (!latest) return `SUCCESS: Discussion closed. Final Summary: ${existing.summaryPath}`;
+            if (latest.status === "summarizing") return summaryAcknowledgement(latest);
+            existing = latest;
+          }
+          const native = (await ctx.tool.list()).find(tool => tool.id === "subagent");
+          if (!native) throw new Error("The native subagent tool is unavailable.");
+          const summary = path.join(worktree, existing.summaryPath);
+          fs.mkdirSync(path.dirname(summary), { recursive: true });
+          existing.priorMtimeMs = fs.existsSync(summary) ? fs.statSync(summary).mtimeMs : null;
+          delete existing.lastSummaryError;
           setDiscussionStatus(discussionPath, "summarizing");
           existing.status = "summarizing";
-          saveDiscussionRegistry(context.worktree, discussionRegistry);
-          const result = await finalizeClosingDiscussion(ctx, worktree, sessionID, existing, context.signal);
-          return `SUCCESS: Discussion stopped and summarized.\nID: ${existing.id}\nTitle: ${existing.title}\nFinal Summary: ${result.summaryPath}\nStatus: closed`;
-        } catch (err) {
-          setDiscussionStatus(discussionPath, "active");
-          const latest = loadDiscussionRegistry(worktree);
-          if (latest.active[sessionID]) {
-            latest.active[sessionID].status = "active";
-            saveDiscussionRegistry(worktree, latest);
+          startedHere = true;
+          const persist = () => {
+            const registry = loadDiscussionRegistry(worktree);
+            registry.active[sessionID] = existing;
+            saveDiscussionRegistry(worktree, registry);
+          };
+          persist();
+          // Native subagent checks depth, target mode and caller permissions.
+          // It publishes the child ID before admitting the prompt. Persist it
+          // then, so even a fast completion or a location reload is recoverable.
+          const result = await barrier.inBackground(context, () => native.execute({
+            agent: "business_analyst", description: childTitle("business_analyst", `Summarize ${existing.id}`), prompt: summaryBrief(existing)
+          }, {
+            ...context,
+            async progress(update) {
+              if (update.sessionID && !existing.childID) {
+                existing.childID = update.sessionID;
+                persist();
+              }
+              await context.progress(update);
+            }
+          }));
+          if (!existing.childID) {
+            existing.childID = result.metadata?.sessionID || result.output?.sessionID;
+            if (!existing.childID) throw new Error("Native subagent did not return a child session ID.");
+            persist();
           }
+          return summaryAcknowledgement(existing);
+        } catch (err) {
+          if (startedHere) restoreDiscussion(sessionID, existing, err.message);
           return `FAIL: Discussion summarization failed.\nID: ${existing.id}\nTitle: ${existing.title}\nTranscript: ${existing.transcriptPath}\nFinal Summary Target: ${existing.summaryPath}\nReason: ${err.message}`;
         } finally {
           closingDiscussions.delete(discussionPath);
         }
       }
     }),
-     nomadflow_run_workflow: tool({
-      description: "Start a workflow_runner session for a complex task",
-      args: {
-        task_path: string("Path to the task markdown file (e.g. tasks/todo/task_001.md)"),
-        instructions: string("Detailed instructions for the workflow_runner")
-      },
-      async execute(args, context) {
-        if (!canRunWorkflow()) {
-          return "FAIL: Workflow Runner is unavailable in the current team configuration. Switch to full team mode to run complex workflows.";
-        }
 
-        const pmaSessionId = context.sessionID;
-        if (!pmaSessionId) return "Error: PMA Session ID not found in context.";
-
-        const taskMeta = readTaskMetadata(args.task_path, context.worktree);
-        const workflowTrack = taskMeta.track || "implementation";
-
-        if (workflowTrack === "implementation" && hasActiveImplementationWorkflow(worktree)) {
-          return "FAIL: A shared-worktree implementation workflow is already running. You may continue investigation or spec work separately, but only one implementation workflow can own the shared worktree at a time.";
-        }
-
-        const reservation = Symbol("workflow creation");
-        const tracking = { pmaSessionId, taskPath: args.task_path, track: workflowTrack, worktree };
-        activeWorkflows.set(reservation, tracking);
-        let sessionId;
-        try {
-          const session = await ctx.session.create({
-            title: `Workflow Run: ${path.basename(args.task_path)}`,
-            agent: "workflow_runner",
-            location,
-            metadata: { nomadworksWorkflow: { pmaSessionId, taskPath: args.task_path, track: workflowTrack } }
-          }, { signal });
-          sessionId = session.id;
-          activeWorkflows.set(sessionId, tracking);
-          
-          const metadataSummary = [
-            taskMeta.complexity ? `Complexity: ${taskMeta.complexity}` : null,
-            workflowTrack ? `Track: ${workflowTrack}` : null,
-            taskMeta.slice ? `Slice: ${taskMeta.slice}` : null,
-            taskMeta.status ? `Status: ${taskMeta.status}` : null
-          ].filter(Boolean).join("\n");
-
-          const lifecycleInstruction = workflowTrack === "implementation"
-            ? "You are the Workflow Runner. Execute the full lifecycle (Task Readiness Check -> Pre-Task Sync -> Workflow Execution Plan -> Delegate Implementation -> Delegate Verification -> Post-Task Sync -> Commit -> Archive). Read the task file first and verify it has sufficient PMA-provided task management context before doing anything else. Do not implement code directly. If implementation is required, delegate it to developer. If verification is required, delegate it to qa_engineer and tech_lead. If you hit a hard blocker, stop and END your run with a final summary that starts with 'HARD BLOCKER:' so the plugin can relay it back to PMA. Provide a final summary."
-            : workflowTrack === "spec"
-              ? "You are the Workflow Runner. Execute the full spec lifecycle for this task, delegate specialist work as needed, update the required documentation artifacts, and provide a final summary."
-              : "You are the Workflow Runner. Execute the investigation lifecycle for this task, delegate specialist work as needed, capture findings clearly, and provide a final summary.";
-
-          const initialText = `Task File: ${args.task_path}\n${metadataSummary ? `\n${metadataSummary}` : ""}\n\nInstructions: ${args.instructions}\n\n${lifecycleInstruction}`;
-          
-          tracking.admission = ctx.session.prompt({ sessionID: sessionId, text: initialText, delivery: "queue" }, { signal });
-          await tracking.admission;
-          void monitorWorkflow(sessionId, tracking);
-
-          return `SUCCESS: Workflow Runner session started. ID: ${sessionId}\nTrack: ${workflowTrack}\nInstructions sent for ${args.task_path}. You will be notified on completion in this session (${pmaSessionId}).`;
-        } catch (e) {
-          if (sessionId) activeWorkflows.delete(sessionId);
-          console.error("[NomadFlow] Failed to start workflow session:", e);
-          return `FAIL: Failed to initiate session: ${e.message}`;
-        } finally {
-          activeWorkflows.delete(reservation);
-        }
-      }
-    }),
-    nomadflow_prompt_workflow: tool({
-      description: "Send a message or follow-up prompt to an existing workflow_runner session",
-      args: {
-        session_id: string("The ID of the session started by nomadflow_run_workflow"),
-        text: string("The message or instruction to send to the workflow_runner")
-      },
-      async execute(args, context) {
-        if (!canRunWorkflow()) {
-          return "FAIL: Workflow Runner is unavailable in the current team configuration. Switch to full team mode to send workflow runner prompts.";
-        }
-
-        const pmaSessionId = context.sessionID;
-        if (!pmaSessionId) return "Error: PMA Session ID not found.";
-
-        const sessionID = args.session_id;
-        try {
-          const session = await ctx.session.get({ sessionID }, { signal });
-          const owner = session.metadata?.nomadworksWorkflow;
-          if (owner?.pmaSessionId !== pmaSessionId || session.agent !== "workflow_runner" ||
-              checkoutRoot(session.location.directory) !== worktree) {
-            return "FAIL: This session is not a Workflow Runner owned by this PMA in the current worktree.";
-          }
-          let tracking = activeWorkflows.get(sessionID);
-          if (!tracking) {
-            if (owner.track === "implementation" && hasActiveImplementationWorkflow(worktree)) {
-              return "FAIL: Another implementation workflow is already running in this worktree.";
-            }
-            tracking = { ...owner, worktree };
-            activeWorkflows.set(sessionID, tracking);
-            tracking.admission = ctx.session.prompt({ sessionID, text: args.text, delivery: "queue" }, { signal });
-            try {
-              await tracking.admission;
-            } catch (err) {
-              activeWorkflows.delete(sessionID);
-              throw err;
-            }
-            void monitorWorkflow(sessionID, tracking);
-          } else {
-            const previous = tracking.admission;
-            const admission = previous.then(() => ctx.session.prompt({ sessionID, text: args.text, delivery: "queue" }, { signal }));
-            // A rejected follow-up does not replace the last admitted input.
-            tracking.admission = admission.catch(() => previous);
-            await admission;
-          }
-          return `SUCCESS: Prompt queued for '${sessionID}'. You will be notified when the runner finishes.`;
-        } catch (e) {
-          return `FAIL: Could not send prompt: ${e.message}`;
-        }
-      }
-    })
   };
 
   function compileAgents() {
@@ -1309,6 +1208,7 @@ async function setupNomadWorks(ctx) {
 
         const defaults = repoCfg.defaults || {};
         const settings = { ...defaults, ...data, ...agentOverride };
+        const mode = agentOverride.mode || data.mode || "subagent";
         const agentTools = { ...data.tools, ...agentOverride.tools };
         for (const name of agentOverride.tools_add || []) agentTools[name] = true;
         for (const name of agentOverride.tools_remove || []) delete agentTools[name];
@@ -1321,7 +1221,7 @@ async function setupNomadWorks(ctx) {
         ].filter(rule => ["allow", "ask", "deny"].includes(rule.effect));
         const agentConfig = {
           description: settings.description,
-          mode: agentOverride.mode || data.mode || "subagent",
+          mode,
           system: finalPrompt,
           model: modelReference(provider, model, settings.variant),
           hidden: settings.hidden === true,
@@ -1345,16 +1245,14 @@ ${YAML.stringify(dumpConfig).trim()}
         }
       }
 
-      if (operatingTeamMode !== "full" || !ourAgents.workflow_runner) {
-        ourAgents.product_manager?.permissions.push(
-          { action: "nomadflow_run_workflow", resource: "*", effect: "deny" },
-          { action: "nomadflow_prompt_workflow", resource: "*", effect: "deny" }
-        );
-      }
       return ourAgents;
   }
 
   loadRepository();
+  if (repoCfg.enabled && operatingTeamMode === "full") {
+    const legacy = await busyLegacyRunners(ctx, worktree);
+    if (legacy.length) console.warn(`[NomadWorks] Draining legacy workflows before new managed launches: ${legacy.join(", ")}`);
+  }
   await ctx.agent.transform(editor => {
     if (repoCfg.features?.keep_builtin_agents !== true) {
       for (const agent of editor.list()) {
@@ -1368,9 +1266,29 @@ ${YAML.stringify(dumpConfig).trim()}
     }
     editor.default("product_manager");
   });
+  await ctx.session.hook("context", event => {
+    if (repoCfg.enabled && agentSnapshot[event.agent] && event.tools.subagent) {
+      event.tools.subagent.description += "\nNomadWorks delegation: root sessions receive a background receipt. A session that already has a parent waits for the terminal report when calling a NomadWorks agent. Issue independent blocking calls together. External agents retain native behavior.";
+    }
+  });
+  await ctx.tool.hook("execute.before", async event => {
+    if (event.tool !== "subagent") return;
+    const input = event.input;
+    if (!input?.sessionID && typeof input?.agent === "string" && typeof input.description === "string") {
+      // The native tool uses description as the title when creating a child.
+      event.input = { ...input, description: childTitle(input.agent, input.description) };
+    }
+    if (agentSnapshot[event.agent] && specialistRoles.includes(event.agent)) throw new Error("NomadWorks specialists do not delegate.");
+    if (input?.agent === "workflow_runner") {
+      if (!agentSnapshot.workflow_runner || operatingTeamMode !== "full") throw new Error("Workflow Runner requires full mode.");
+      if (!input.sessionID && (await busyLegacyRunners(ctx, worktree)).length) throw new Error("A legacy implementation workflow is still running.");
+      await ownership.before(event, ctx);
+    }
+  });
+  await ctx.tool.hook("execute.after", ownership.after);
   await ctx.tool.transform(editor => {
+    if (repoCfg.enabled) barrier.register(editor, new Set(Object.keys(agentSnapshot)));
     for (const [name, definition] of Object.entries(tools)) {
-      if (name.startsWith("nomadflow_") && !canRunWorkflow()) continue;
       editor.add({
         ...definition,
         name,
@@ -1381,7 +1299,7 @@ ${YAML.stringify(dumpConfig).trim()}
             return { content: "FAIL: This session is outside the plugin's current worktree." };
           }
           return { content: await definition.execute(args, {
-            sessionID: context.sessionID, agent: context.agent, signal: context.signal, worktree
+            ...context, worktree
           }) };
         }
       });
@@ -1389,10 +1307,19 @@ ${YAML.stringify(dumpConfig).trim()}
   });
 
   void (async () => {
-    for await (const event of ctx.event.subscribe({ types: ["session.inbox.delivered", "session.step.ended"], signal })) {
+    const outcomes = { "session.execution.succeeded": "succeeded", "session.execution.failed": "failed", "session.execution.interrupted": "interrupted" };
+    for await (const event of ctx.event.subscribe({ types: ["session.inbox.enqueued", "session.inbox.delivered", "session.step.ended", ...Object.keys(outcomes)], signal })) {
       if (event.location && event.location.directory !== location.directory) continue;
+      if (event.type === "session.inbox.enqueued") { barrier.notice(event); continue; }
       const { sessionID } = event.data;
-      const discussion = loadDiscussionRegistry(worktree).active[sessionID];
+      const { active } = loadDiscussionRegistry(worktree);
+      if (outcomes[event.type]) {
+        for (const [parent, entry] of Object.entries(active)) {
+          if (entry.childID === sessionID) settleSummary(parent, sessionID, outcomes[event.type]);
+        }
+        continue;
+      }
+      const discussion = active[sessionID];
       if (discussion?.status !== "active") continue;
       const messageID = event.type === "session.inbox.delivered" ? event.data.inboxID : event.data.assistantMessageID;
       try {
@@ -1406,5 +1333,9 @@ ${YAML.stringify(dumpConfig).trim()}
     if (!signal.aborted) console.error("[NomadWorks] Discussion event subscription stopped:", err);
   });
 
+  for (const [parent, entry] of Object.entries(loadDiscussionRegistry(worktree).active)) {
+    if (entry.status === "summarizing") await reconcileSummary(parent, entry)
+      .catch(err => console.warn("[NomadWorks] Could not reconcile discussion summary:", err.message));
+  }
   return () => lifetime.abort();
 }

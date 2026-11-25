@@ -49,7 +49,32 @@ agents:
 - Intended for: repositories that need the complete role set, including `workflow_runner`
 - Supports: `tiny`, `standard`, and `complex`
 
+Managed workflow delegation checks two logical levels: PMA → Workflow Runner → specialist.
+At startup and after initialization, an enabled full team ensures this project setting exists:
+
+```json
+{ "experimental": { "subagent_depth": 2 } }
+```
+
+NomadWorks updates an existing project `opencode.json(c)` or creates `opencode.jsonc`
+in the checkout. It preserves comments, sibling settings and depths of 2 or higher.
+An uninitialized, disabled or mini team does not change depth. Higher-priority
+managed settings still apply.
+
 ## Common uses
+
+### When subagent calls wait
+
+NomadWorks uses the caller's session lineage in both team modes. A root session
+gets an immediate background receipt, whether it launches Workflow Runner or a
+specialist directly. A caller that already has a parent waits for its child's
+terminal native report. This covers grandchildren and deeper descendants;
+independent calls in one model response still run concurrently.
+
+No timing configuration is needed. This rule does not grant delegation
+permissions or increase the configured maximum depth. Calls involving agents
+outside NomadWorks keep native behavior. Stop Discussion still starts its BA
+summarizer in the background regardless of lineage.
 
 ### Override a model for one agent
 

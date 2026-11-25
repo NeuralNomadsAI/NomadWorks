@@ -74,44 +74,23 @@ Also provide:
 
 Stops the automatic discussion transcript for the current session.
 
-This tool performs the full close flow synchronously:
+This tool freezes capture, starts a native `business_analyst` child of the calling
+session and returns its ID. The caller stays available; repeated stops while the
+BA is working do not launch another child. OpenCode delivers the BA’s report.
+NomadWorks archives the transcript only after successful execution and verification
+of the new or updated summary file. Failure or cancellation restores active
+capture. Pending child IDs are recorded in the registry for recovery after reload.
 
-- marks the runtime transcript as summarizing
-- queues a prompt for `business_analyst` and waits for that session to finish writing the structured summary to `tasks/discussions/`
-- verifies the summary file was written successfully
-- archives the raw runtime transcript
-- returns the final closed result from the tool call itself
+## Native `subagent` timing
 
-## `nomadflow_run_workflow`
+PMA launches `workflow_runner` with native `subagent`. Include a separate line `Task File: tasks/.../task.md` in the launch prompt and save the returned runner `sessionID`. Root PMA receives a background launch receipt and can handle unrelated work. Use native `subagent` with the same ID for follow-ups. In both team modes, [timing follows the caller’s lineage](../setup/CONFIGURATION.md#when-subagent-calls-wait), not the target role.
 
-Starts a `workflow_runner` session for a complex task.
+The runner calls `subagent({agent, description, prompt})` once per assignment. Supply a short description, the task file, instructions and evidence requirements. **Emit independent calls together in the same model response** to run them concurrently. Sequential calls are serial. If QA needs a developer’s changes first, use a later step for QA.
 
-### Arguments
+Omit `sessionID` for a new child. For a blocking follow-up, pass an idle child’s `sessionID` with its original role. Optional `model` goes to the native executor. OpenCode checks mode, permissions and depth. Bundled leaf specialists cannot delegate further in either timing mode. For a nested NomadWorks call, the wrapper waits for its terminal native report to enter the caller’s inbox and returns the report in `content`. A call from a root session returns its launch receipt immediately. Both paths preserve native session links and live progress. No completion tool or synthetic relay is needed.
 
-- `task_path`: path to the task markdown file
-- `instructions`: detailed instructions for the workflow runner
+A wait is local to the tool call and is not restart-safe. Stopping the call, unloading the plugin, or exceeding ten minutes aborts the wait and requests interruption of the launched child. After interruption, verify the task and session state before reassigning work.
 
-### Notes
+### Worktree ownership
 
-- Only available in `full` team mode.
-- Used for `complex` implementation tasks.
-- The runner executes in a separate session and reports completion back to PMA.
-- The runner is expected to orchestrate the lifecycle by validating task readiness, delegating implementation and verification work to specialists, and driving the task to delivery or a hard blocker.
-- For implementation tasks, the runner must create or append a Workflow Execution Plan in the task file after Pre-Task Sync and before implementation starts.
-- The runner must not directly edit product source code, tests, application configuration, or implementation files.
-- When a hard blocker is reached, the runner should end its run and return a final summary starting with `HARD BLOCKER:` so the plugin relays it back to the PMA session.
-
-## `nomadflow_prompt_workflow`
-
-Sends a follow-up prompt to an existing `workflow_runner` session.
-
-### Arguments
-
-- `session_id`: workflow runner session ID
-- `text`: follow-up message for that session
-
-### Notes
-
-- Only available in `full` team mode.
-- Useful for bounce-backs, clarifications, and resumed runner work.
-- Only the PMA session that started the runner can queue a follow-up in the same worktree. Runner sessions started by the V1 plugin do not carry the ownership metadata required by this tool.
+Only one runner implementation may own the shared worktree. After reviewing the evidence, PMA sets `pma_disposition: accepted` or `abandoned` in the task frontmatter. On the next implementation launch, NomadWorks reclaims the reservation only if that decision is present and the runner and its descendants are idle. It checks the original file or the same relative task under `tasks/done/`. A missing task, a blocker, or an idle report alone does not release ownership. Clear the disposition when reopening a task. If recovery is necessary (e.g. a permanently deleted session), verify that the whole family has stopped before manually removing `.nomadworks/runtime/implementation.json`.

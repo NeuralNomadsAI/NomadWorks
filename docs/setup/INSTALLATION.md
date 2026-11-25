@@ -15,6 +15,8 @@ Minimal example:
 
 ## 2. Start with PMA
 
+**Upgrading:** drain any in-flight standalone runner or batch before updating. Existing roots cannot be reparented, and this version no longer forwards standalone runner messages. The plugin checks for busy legacy implementation families before a new native launch. Continue outstanding work using its task file and a native runner.
+
 After the plugin loads, open the repository you want to enable and start talking to the `product_manager` agent (PMA).
 
 PMA is the default orchestrator and will help you set up the repository for NomadWorks. If the repository has not been initialized yet, PMA can trigger the required setup flow on your behalf.

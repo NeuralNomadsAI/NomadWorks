@@ -3,9 +3,9 @@
 This document outlines the communication protocols for the project.
 
 ## Agent Communication
-- **PMA Orchestration:** The Product Manager Agent (PMA) is the sole orchestrator. Subagents (Architect, Developer, QA, etc.) never self-initiate work; they execute delegated tasks under PMA direction.
-- **Synchronous Only:** All inter-agent communication is synchronous and directed by the PMA.
-- **Clarification:** Agents must direct all questions to the PMA, who will then query the relevant agent.
+- **PMA Orchestration:** PMA coordinates the program; the runner coordinates its assigned specialists. Subagents (Architect, Developer, QA, etc.) never self-initiate work; they execute delegated tasks under PMA direction.
+- **Background reports:** Return results to the session that delegated the work. Native children report each round. Independent runner specialist calls block the same model step until their native reports arrive. OpenCode delivers the runner’s ordinary reply to its parent; PMA decides task closure.
+- **Clarification:** Ask the delegating parent. The runner escalates product decisions to PMA.
 
 ## Task Lifecycle & Folders
 - **Root Directory:** `tasks/`

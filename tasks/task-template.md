@@ -4,6 +4,7 @@ complexity: standard
 track: implementation
 slice: logic
 status: todo
+pma_disposition: null
 scr: null
 parent: null
 assigned_to: product_manager
@@ -102,7 +103,7 @@ Use this section when a task that was thought to be done must be resumed using t
 - **Reason:** [What discrepancy, incomplete work, or minor same-scope change was found]
 - **Resume Path:** [How the task returns to Active and which agent owns the next step]
 - **Subagent Resume:** [Reuse the same child `sessionID` if applicable, otherwise write `Not applicable`]
-- **Workflow Session Resume:** [Reuse the same Workflow Runner `session_id` if applicable, otherwise write `Not applicable`]
+- **Workflow Session Resume:** [Reuse the same Workflow Runner `sessionID` if applicable, otherwise write `Not applicable`]
 
 ### Pre Sync
 * **PMA Facilitator:** The Product Manager always runs the sync and records the decision.
@@ -163,7 +164,7 @@ Use this section when a task that was thought to be done must be resumed using t
 - If a completed task needs discrepancies fixed or minor same-scope changes after implementation, move the same task back into `Active` rather than creating a new task for the same unfinished scope.
 - Keep the same task file ID.
 - Pass the existing child's `sessionID` to `subagent` when resuming delegated task work.
-- Reuse the same Workflow Runner `session_id` when resuming a Workflow Runner task, when possible.
+- Use native `subagent` with the existing runner ID when resuming the task.
 
 # Reviews
 ## Technical Architect:

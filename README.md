@@ -104,10 +104,13 @@ NomadWorks provides these plugin tools:
 - `nomadworks_validate`
 - `nomadworks_start_discussion`
 - `nomadworks_stop_discussion`
-- `nomadflow_run_workflow`
-- `nomadflow_prompt_workflow`
 
 For arguments, behavior, and team-mode availability, see [Plugin Tools](docs/guides/TOOLS.md).
+
+NomadWorks `subagent` calls from a root session run in the background. Calls
+from a session that already has a parent wait for the child's report. PMA stays
+available while Workflow Runner can review parallel specialist results together.
+See [delegation timing](docs/setup/CONFIGURATION.md#when-subagent-calls-wait).
 
 ## Task Model
 

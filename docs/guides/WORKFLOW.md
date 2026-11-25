@@ -85,7 +85,7 @@ Track these task files under `Active Discussions` in `tasks/current.md` until th
 - Move it back into `Active` in `tasks/current.md`.
 - Keep the same task file ID and record the reason in `Reopen History`.
 - Pass the existing child's `sessionID` to `subagent` when resuming delegated work.
-- If the task used `workflow_runner`, pass the existing runner's `session_id` to `nomadflow_prompt_workflow`.
+- If the task used `workflow_runner`, send follow-ups with native `subagent` using its runner session ID.
 
 ## Evidence By Track
 

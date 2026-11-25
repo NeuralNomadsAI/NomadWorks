@@ -26,7 +26,7 @@ User request
   -> PMA classifies task and track
   -> BA + Tech Lead refine or review specification
   -> For standard work, PMA orchestrates specialist handoffs directly
-  -> For complex work, PMA starts Workflow Runner in a separate session
+  -> For complex work, PMA launches Workflow Runner with native subagent
   -> Architect decomposes structural work into slices when needed
   -> Developer / QA / UI-UX contribute by specialty
   -> Workflow Runner or PMA returns evidence and completion state
@@ -37,7 +37,7 @@ User request
 ## Full Team Responsibilities
 
 - **PMA:** orchestration, routing, final closure
-- **Workflow Runner:** separate-session orchestration for complex workflows
+- **Workflow Runner:** native specialist delegation and evidence-backed reports to PMA
 - **BA:** product truth and acceptance criteria
 - **Technical Architect:** architecture and decomposition
 - **Tech Lead:** technical leadership and behavioral verification

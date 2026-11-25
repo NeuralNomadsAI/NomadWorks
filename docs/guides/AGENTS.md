@@ -60,4 +60,4 @@ Use shared policies and additive agent files by default. Use full agent definiti
 
 - PMA links the task to an approved SCR.
 - Architect helps decompose the work into slice-based subtasks.
-- `workflow_runner` executes the end-to-end delivery cycle through specialist delegation while PMA waits for completion notification.
+- `workflow_runner` executes the end-to-end delivery cycle through specialist delegation as a native PMA child with blocking leaf specialist calls. PMA stays available while the runner’s specialists work.

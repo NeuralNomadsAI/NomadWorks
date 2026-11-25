@@ -1,9 +1,9 @@
 # LLM Agent Collaboration Strategy
 
-This project uses a Product Manager-orchestrated synchronous collaboration model.
+This project uses a Product Manager-led asynchronous collaboration model.
 
 ### 1. Centralized Orchestration
-The **Product Manager Agent (PMA)** is the sole orchestrator. Subagents (Architect, Developer, etc.) never self-initiate work. They receive direct instructions and task files from the PMA.
+The **Product Manager Agent (PMA)** owns final closure. Subagents (Architect, Developer, etc.) never self-initiate work. They receive instructions and task files from their parent (PMA or Workflow Runner).
 
 ### 2. File-Based Task Management
 - **Tasks Directory:** `tasks/`
@@ -19,7 +19,7 @@ The **Product Manager Agent (PMA)** is the sole orchestrator. Subagents (Archite
 - `tiny` work stays lightweight and direct.
 - `standard` work stays bounded and uses the normal delivery path.
 - `complex` implementation work uses slice-based decomposition and `workflow_runner`.
-- PMA always facilitates pre-sync, while the required specialist quorum follows the defaults in `docs/core/task_model.md`.
+- PMA facilitates pre-sync on direct tasks; the runner facilitates it for its delegated task. The required specialist quorum follows `docs/core/task_model.md`.
 
 ### 3. Operational Flow (Two-Phase Execution)
 
@@ -47,7 +47,7 @@ The workflow is divided into a **Negotiation Phase** (Human-involved) and a **De
 - If a task that was believed to be done later needs discrepancies fixed or minor same-scope changes, PMA should move that same task back into `Active` instead of creating a brand new task.
 - The task keeps the same task file ID and records the discrepancy in `Reopen History`.
 - When PMA resumes delegated task work, it should pass the existing child's `sessionID` to `subagent`.
-- If the task previously ran through `workflow_runner`, PMA should pass the existing runner's `session_id` to `nomadflow_prompt_workflow`.
+- If the task previously ran through `workflow_runner`, PMA should send follow-ups with native `subagent` using its runner session ID.
 - Create a new task only when the new work is truly follow-up scope rather than unfinished original scope.
 
 ### 3.1 Limited Parallelism (Shared Worktree)
@@ -56,12 +56,12 @@ The workflow is divided into a **Negotiation Phase** (Human-involved) and a **De
 - Until dedicated git worktree support lands, do not run two shared-worktree implementation tasks in parallel.
 
 ### 4. Communication Protocols
-- **Clarification/Questions:** Any need for clarification or questions from an agent is directed to the PMA. The PMA then facilitates the inquiry and relays the response.
+- **Clarification/Questions:** Any need for clarification or questions from an agent goes to its parent; the runner escalates to PMA when needed.
 - **Dependency Management:** The PMA actively tracks and manages all task dependencies.
 - **Review & Feedback:** The PMA assigns review and verification work to the appropriate technical specialists, with Tech Lead remaining the default technical review authority.
 - **Commit Authority:** Tech Lead is the default commit authority for direct execution paths. Workflow Runner may perform the final commit only in delegated full-team complex workflows, while PMA remains the final closure authority.
-- **Escalation:** Any persistent blockers or disagreements are escalated directly to the PMA.
-- **Orchestrated Discussion Workflow:** The PMA may create a new `Task`, reuse the resulting `session_id`, gather specialist input, and synthesize the final decision.
+- **Escalation:** Any persistent blockers or disagreements are reported to the delegating parent and escalated to PMA as needed.
+- **Orchestrated Discussion Workflow:** The PMA may delegate with `subagent`, reuse the resulting `sessionID`, gather specialist input, and synthesize the final decision.
 - **Documentation as the Single Source of Truth:** All agents refer to project documentation in `docs/` as the primary authority, and the PMA ensures it stays current.
 - **Git Integration:** Agents use Git under PMA oversight and follow the repository's branching strategy.
 

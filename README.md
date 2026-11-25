@@ -124,7 +124,7 @@ Use `complex` for work that needs an approved SCR, slice-based decomposition, an
 
 NomadWorks also supports tracked discussion handoffs between `product_manager`, `business_analyst`, and `tech_lead`.
 
-When a direct discussion becomes workflow-relevant:
+When a tracked discussion leads to a task, SCR, or feature specification, link the resulting file back to the discussion summary and the summary forward to the outcome. For handoffs that need an assigned task:
 
 - create or update a normal task file
 - assign it to the next responsible agent

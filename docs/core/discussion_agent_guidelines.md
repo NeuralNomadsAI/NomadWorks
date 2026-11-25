@@ -36,12 +36,9 @@ Discussion lifecycle:
 
 ## When A Discussion Becomes Workflow-Relevant
 
-If the discussion produces information that should affect workflow execution, specification, implementation, documentation, or handoff decisions:
+Every tracked discussion should lead to an identifiable outcome: a new or updated task, SCR, or feature spec. The agent creating that outcome adds a **Source discussion** link in the outcome file and a **Led to** link in the discussion summary. List each outcome if there is more than one. For a task handoff, also record the reasoning in its `Discussion Record`, assign the next agent, and track the task under `Active Discussions` in `tasks/current.md`.
 
-- create or update a normal task file
-- assign it to the next responsible agent
-- record the reasoning in the task file's `Discussion Record`
-- ensure the task appears under `Active Discussions` in `tasks/current.md` until it resolves
+If the BA is still writing the summary, use the target path returned by Stop Discussion for the source link. Wait for successful summarization before editing the summary itself. If the outcome is not yet decided, record **Outcome pending** rather than inventing a destination; PMA follows up when the outcome is known. When reopening or revising a summary, preserve its existing outcome links.
 
 Start a discussion when the user begins discussing new work, feature changes, implementation direction, requirements, or decisions that may need to be preserved for a later task or SCR.
 
@@ -63,4 +60,4 @@ Start a discussion when the user begins discussing new work, feature changes, im
 
 - Direct discussion is allowed.
 - Orchestration still belongs to PMA.
-- If the discussion needs to move into tracked workflow work, the conversation must be converted into a task-backed handoff rather than relying on chat history alone.
+- Hand off the linked artifact rather than relying on chat history. A registry entry helps agents find active work; it does not replace the source link in the artifact itself.

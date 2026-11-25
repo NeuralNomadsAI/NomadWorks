@@ -162,6 +162,31 @@ test.each(["mini", "full"])("describes lineage timing without agent configuratio
   }
 });
 
+test.each(["summary", "active transcript", "archived transcript", "registry"])("allocates above the highest ID in the %s, independent of title", async source => {
+  const f = await fixture("mini");
+  const file = {
+    summary: "tasks/discussions/DISCUSSION-099-other-title.md",
+    "active transcript": ".nomadworks/runtime/discussions/DISCUSSION-099-transcript.md",
+    "archived transcript": ".nomadworks/runtime/discussions/archive/DISCUSSION-099-transcript-2.md",
+    registry: ".nomadworks/runtime/discussions.json"
+  }[source];
+  const target = path.join(f.directory, file);
+  fs.mkdirSync(path.dirname(target), { recursive: true });
+  fs.writeFileSync(target, source === "registry" ? JSON.stringify({ active: { other: { id: "DISCUSSION-099" } } }) : "prior");
+  const start = await f.execute("nomadworks_start_discussion", { title: "New topic", previous_message_count: 0 });
+  expect(start.content).toContain("tasks/discussions/DISCUSSION-100-new-topic.md");
+});
+
+test("refuses to reopen an ambiguous legacy ID", async () => {
+  const f = await fixture("mini");
+  const dir = path.join(f.directory, "tasks/discussions");
+  fs.mkdirSync(dir, { recursive: true });
+  for (const title of ["first", "second"]) fs.writeFileSync(path.join(dir, `DISCUSSION-001-${title}.md`), title);
+  const result = await f.execute("nomadworks_start_discussion", { existing_discussion_id: "DISCUSSION-001", previous_message_count: 0 });
+  expect(result.content).toContain("ambiguous");
+  expect(fs.existsSync(path.join(f.directory, ".nomadworks/runtime/discussions/DISCUSSION-001-transcript.md"))).toBe(false);
+});
+
 test("backfills, records completed discussion text once, and only archives a verified summary", async () => {
   const f = await fixture("mini");
   f.messages.set("pma", [{ id: "earlier", type: "user", text: "Earlier context" }]);
@@ -188,10 +213,15 @@ test("backfills, records completed discussion text once, and only archives a ver
   await turn();
   const summarizer = [...f.sessions.values()].at(-1);
   expect(summarizer.agent).toBe("business_analyst");
+  const archive = path.join(path.dirname(transcript), "archive");
+  fs.mkdirSync(archive, { recursive: true });
+  const previous = path.join(archive, path.basename(transcript));
+  fs.writeFileSync(previous, "Earlier archived transcript");
   fs.writeFileSync(path.join(f.directory, "tasks/discussions/DISCUSSION-001-test-discussion.md"), "Verified summary");
   expect(close.content).toContain("Summary requested");
   await f.emit("session.execution.succeeded", { sessionID: summarizer.id });
   expect(f.ctx.session.wait).not.toHaveBeenCalled();
   expect(fs.existsSync(transcript)).toBe(false);
-  expect(fs.existsSync(path.join(path.dirname(transcript), "archive", path.basename(transcript)))).toBe(true);
+  expect(fs.readFileSync(previous, "utf8")).toBe("Earlier archived transcript");
+  expect(fs.readFileSync(path.join(archive, "DISCUSSION-001-transcript-2.md"), "utf8")).toContain("A visible reply.");
 });

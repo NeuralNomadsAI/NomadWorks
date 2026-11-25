@@ -279,34 +279,31 @@ function finalDiscussionsDir(worktree) {
   return path.join(worktree, "tasks", "discussions");
 }
 
-function nextDiscussionIdentity(worktree, title) {
+function nextDiscussionIdentity(worktree, title, registry) {
   const discussionsDir = finalDiscussionsDir(worktree);
   const runtimeDir = runtimeDiscussionsDir(worktree);
   if (!fs.existsSync(discussionsDir)) fs.mkdirSync(discussionsDir, { recursive: true });
   if (!fs.existsSync(runtimeDir)) fs.mkdirSync(runtimeDir, { recursive: true });
 
-  let sequence = 1;
-  while (true) {
-    const id = `DISCUSSION-${String(sequence).padStart(3, "0")}`;
-    const filename = `${id}-${slugifyTitle(title)}.md`;
-    const summaryRelativePath = path.join("tasks", "discussions", filename);
-    const summaryAbsolutePath = path.join(worktree, summaryRelativePath);
-    const transcriptFilename = `${id}-transcript.md`;
-    const transcriptRelativePath = path.join(".nomadworks", "runtime", "discussions", transcriptFilename);
-    const transcriptAbsolutePath = path.join(worktree, transcriptRelativePath);
-    if (!fs.existsSync(summaryAbsolutePath) && !fs.existsSync(transcriptAbsolutePath)) {
-      return {
-        id,
-        filename,
-        summaryRelativePath,
-        summaryAbsolutePath,
-        transcriptFilename,
-        transcriptRelativePath,
-        transcriptAbsolutePath
-      };
-    }
-    sequence += 1;
+  let highest = 0n;
+  const count = name => {
+    const match = /^DISCUSSION-(\d+)(?:-|$)/.exec(name);
+    if (match && BigInt(match[1]) > highest) highest = BigInt(match[1]);
+  };
+  for (const entry of Object.values(registry.active)) count(entry.id);
+  for (const dir of [discussionsDir, runtimeDir, archivedRuntimeDiscussionsDir(worktree)]) {
+    if (!fs.existsSync(dir)) continue;
+    for (const file of fs.readdirSync(dir)) if (file.endsWith(".md")) count(file);
   }
+  const id = `DISCUSSION-${String(highest + 1n).padStart(3, "0")}`;
+  const filename = `${id}-${slugifyTitle(title)}.md`;
+  const summaryRelativePath = path.join("tasks", "discussions", filename);
+  const transcriptFilename = `${id}-transcript.md`;
+  const transcriptRelativePath = path.join(".nomadworks", "runtime", "discussions", transcriptFilename);
+  return {
+    id, filename, summaryRelativePath, summaryAbsolutePath: path.join(worktree, summaryRelativePath),
+    transcriptFilename, transcriptRelativePath, transcriptAbsolutePath: path.join(worktree, transcriptRelativePath)
+  };
 }
 
 function findDiscussionById(worktree, discussionID) {
@@ -315,8 +312,9 @@ function findDiscussionById(worktree, discussionID) {
 
   const entries = fs.readdirSync(discussionsDir).filter(name => name.startsWith(`${discussionID}-`) && name.endsWith(".md"));
   if (entries.length === 0) return null;
+  if (entries.length > 1) return { ambiguous: entries.sort() };
 
-  const filename = entries.sort()[0];
+  const filename = entries[0];
   const transcriptFilename = `${discussionID}-transcript.md`;
   return {
     id: discussionID,
@@ -335,9 +333,9 @@ function parseDiscussionFile(filePath) {
   return { data, body: body.trimStart() };
 }
 
-function writeDiscussionFile(filePath, frontmatter, body) {
+function writeDiscussionFile(filePath, frontmatter, body, flag = "w") {
   const serialized = `---\n${YAML.stringify(frontmatter).trim()}\n---\n\n${body.trimEnd()}\n`;
-  fs.writeFileSync(filePath, serialized, "utf8");
+  fs.writeFileSync(filePath, serialized, { encoding: "utf8", flag });
 }
 
 function setDiscussionStatus(filePath, status) {
@@ -497,9 +495,18 @@ function archiveDiscussionTranscript(worktree, transcriptRelativePath) {
   const archiveDir = archivedRuntimeDiscussionsDir(worktree);
   if (!fs.existsSync(archiveDir)) fs.mkdirSync(archiveDir, { recursive: true });
 
-  const targetPath = path.join(archiveDir, path.basename(sourcePath));
-  fs.renameSync(sourcePath, targetPath);
-  return targetPath;
+  const stem = path.basename(sourcePath, ".md");
+  for (let revision = 1; ; revision++) {
+    const targetPath = path.join(archiveDir, `${stem}${revision === 1 ? "" : `-${revision}`}.md`);
+    try {
+      fs.copyFileSync(sourcePath, targetPath, fs.constants.COPYFILE_EXCL);
+    } catch (err) {
+      if (err.code === "EEXIST") continue;
+      throw err;
+    }
+    fs.unlinkSync(sourcePath);
+    return targetPath;
+  }
 }
 
 function finalizeClosingDiscussion(worktree, sessionID, discussion) {
@@ -1000,9 +1007,13 @@ async function setupNomadWorks(ctx) {
         let entry;
 
         if (existingDiscussionID) {
+          if (!/^DISCUSSION-\d+$/.test(existingDiscussionID)) return "Error: Expected an ID such as DISCUSSION-001.";
           identity = findDiscussionById(context.worktree, existingDiscussionID);
           if (!identity) {
             return `Error: Discussion '${existingDiscussionID}' was not found.`;
+          }
+          if (identity.ambiguous) {
+            return `FAIL: Discussion ID '${existingDiscussionID}' is ambiguous. No files changed. Matching summaries:\n${identity.ambiguous.join("\n")}`;
           }
 
           for (const [activeSessionID, activeDiscussion] of Object.entries(discussionRegistry.active)) {
@@ -1029,7 +1040,12 @@ async function setupNomadWorks(ctx) {
             "",
             "## Messages"
           ].join("\n");
-          writeDiscussionFile(identity.transcriptAbsolutePath, frontmatter, body);
+          try {
+            writeDiscussionFile(identity.transcriptAbsolutePath, frontmatter, body, "wx");
+          } catch (err) {
+            if (err.code === "EEXIST") return `FAIL: A runtime transcript already exists for ${existingDiscussionID}.`;
+            throw err;
+          }
 
           entry = {
             id: existingDiscussionID,
@@ -1042,16 +1058,18 @@ async function setupNomadWorks(ctx) {
           };
         } else {
           discussionTitle = title;
-          identity = nextDiscussionIdentity(context.worktree, discussionTitle);
-          const frontmatter = {
-            id: identity.id,
-            title: discussionTitle,
-            status: "active",
-            agent,
-            session_id: sessionID,
-            appended_message_ids: []
-          };
-          writeDiscussionFile(identity.transcriptAbsolutePath, frontmatter, `# Discussion: ${discussionTitle}\n\n## Messages`);
+          while (true) {
+            identity = nextDiscussionIdentity(context.worktree, discussionTitle, discussionRegistry);
+            try {
+              writeDiscussionFile(identity.transcriptAbsolutePath, {
+                id: identity.id, title: discussionTitle, status: "active", agent,
+                session_id: sessionID, appended_message_ids: []
+              }, `# Discussion: ${discussionTitle}\n\n## Messages`, "wx");
+              break;
+            } catch (err) {
+              if (err.code !== "EEXIST") throw err;
+            }
+          }
 
           entry = {
             id: identity.id,

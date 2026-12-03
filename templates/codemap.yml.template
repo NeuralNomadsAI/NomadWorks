@@ -15,11 +15,11 @@ links:
     summary: "Core rules and agent roles."
 
   - title: Orchestration Strategy
-    path: docs/core/agent_orchestration.md
+    path: ./docs/core/agent_orchestration.md
     summary: "Collaboration and handoff protocols."
 
   - title: Technical Architecture
-    path: docs/architecture/TECHNICAL_ARCHITECTURE.md
+    path: ./docs/architecture/TECHNICAL_ARCHITECTURE.md
     summary: "Global patterns and tech stack."
 
 entrypoints: []

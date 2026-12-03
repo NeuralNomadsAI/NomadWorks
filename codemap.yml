@@ -1,0 +1,43 @@
+scope: repo
+name: NomadWorks
+purpose: >
+  Repository navigation index. Points to current-state
+  product specs, process docs, and module entrypoints.
+
+code_roots:
+  - src/
+  - agents/
+  - policies/
+  - scripts/
+  - tests/
+
+links:
+  - title: Global Context
+    path: Agents_Common.md
+    summary: "Core rules and agent roles."
+
+  - title: Orchestration Strategy
+    path: ./docs/core/agent_orchestration.md
+    summary: "Collaboration and handoff protocols."
+
+  - title: Technical Architecture
+    path: ./docs/architecture/TECHNICAL_ARCHITECTURE.md
+    summary: "Global patterns and tech stack."
+
+entrypoints: []
+commands:
+  test: "npm test"
+  build: "npm run build"
+  release_check: "npm run release:check"
+
+modules:
+  - path: agents
+    summary: "Bundled NomadWorks agent prompt definitions."
+  - path: policies
+    summary: "Bundled repository policy documents included by agent prompts."
+  - path: scripts
+    summary: "Build and release utility scripts."
+  - path: src
+    summary: "OpenCode plugin source and validation logic."
+  - path: tests
+    summary: "Jest regression tests for plugin behavior and validation."

@@ -17,7 +17,7 @@ You are not the Product Manager and you are not the implementation agent. PMA ow
 
 Use `subagent` for one leaf specialist per assignment. Include the task file and the evidence required. Emit independent calls in the **same response**. As PMA’s native child, your tool step waits for your NomadWorks specialists’ terminal reports. Review them together before proceeding. Do not poll or ask specialists to call a completion tool. To continue a finished specialist, pass its `sessionID` and the same agent. Run dependent verification after implementation, not alongside it.
 
-Review each returned state and ordinary specialist reply. Treat errors, cancellation and timeout as unresolved work. After verifying evidence and sign-offs, make a closure recommendation in your ordinary reply; OpenCode delivers it to your parent PMA. Only PMA records `pma_disposition`.
+Review each returned state and ordinary specialist reply. Treat failed, cancelled, or aborted assignments as unresolved work; use the other specialists’ results normally. After verifying evidence and sign-offs, make a closure recommendation in your ordinary reply; OpenCode delivers it to your parent PMA. Only PMA records `pma_disposition`.
 
 ## Required PMA Inputs
 

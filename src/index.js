@@ -1328,7 +1328,8 @@ ${YAML.stringify(dumpConfig).trim()}
     const outcomes = { "session.execution.succeeded": "succeeded", "session.execution.failed": "failed", "session.execution.interrupted": "interrupted" };
     for await (const event of ctx.event.subscribe({ types: ["session.inbox.enqueued", "session.inbox.delivered", "session.step.ended", ...Object.keys(outcomes)], signal })) {
       if (event.location && event.location.directory !== location.directory) continue;
-      if (event.type === "session.inbox.enqueued") { barrier.notice(event); continue; }
+      barrier.notice(event);
+      if (event.type === "session.inbox.enqueued") continue;
       const { sessionID } = event.data;
       const { active } = loadDiscussionRegistry(worktree);
       if (outcomes[event.type]) {
@@ -1348,8 +1349,8 @@ ${YAML.stringify(dumpConfig).trim()}
       }
     }
   })().catch(err => {
-    if (!signal.aborted) console.error("[NomadWorks] Discussion event subscription stopped:", err);
-  });
+    if (!signal.aborted) console.error("[NomadWorks] Session event subscription stopped:", err);
+  }).finally(barrier.streamClosed);
 
   for (const [parent, entry] of Object.entries(loadDiscussionRegistry(worktree).active)) {
     if (entry.status === "summarizing") await reconcileSummary(parent, entry)

@@ -4,8 +4,9 @@ const deny = action => ({ action, resource: "*", effect: "deny" });
 // OpenCode 2.3.2: native.execute announces the new child via progress
 // before admitting its prompt. The native report is enqueued in the parent's
 // inbox before the next model step. Don't synthesize a second notification.
-export function specialistBarrier(ctx, lifetime, title, timeoutMs = 600000) {
+export function specialistBarrier(ctx, lifetime, title) {
   const pending = new Map();
+  const stream = new AbortController();
   const resuming = new Set();
   const backgroundCalls = new Set();
   const callKey = c => JSON.stringify([c.sessionID, c.messageID, c.id]);
@@ -17,6 +18,17 @@ export function specialistBarrier(ctx, lifetime, title, timeoutMs = 600000) {
     try { return await fn(); } finally { backgroundCalls.delete(key); }
   }
   function notice(event) {
+    if (event.type === "session.execution.interrupted" || event.type === "session.execution.failed") {
+      const slot = pending.get(event.data.sessionID);
+      if (!slot) return;
+      const interrupted = event.type === "session.execution.interrupted";
+      const report = interrupted ? `Specialist execution interrupted (${event.data.reason}).`
+        : event.data.error?.message || "Specialist execution failed.";
+      // A terminal report may also arrive in the parent inbox. The first
+      // resolution wins; neither path interrupts the other specialists.
+      slot.resolve({ state: interrupted ? "cancelled" : "error", report });
+      return;
+    }
     if (event.type !== "session.inbox.enqueued") return;
     const item = event.data.item;
     if (item.type !== "synthetic") return;
@@ -26,7 +38,8 @@ export function specialistBarrier(ctx, lifetime, title, timeoutMs = 600000) {
     if (!slot || slot.parent !== event.data.sessionID || !["completed", "error", "cancelled"].includes(metadata.state)) return;
     // Native metadata says "completed" even when the report header says
     // "running" (e.g. background shell work). Wait for a terminal report.
-    if (!text.startsWith(`<subagent sessionID="${metadata.childID}" state="${metadata.state}"`)) return;
+    const header = `sessionID="${metadata.childID}" state="${metadata.state}"`;
+    if (!text.startsWith(`<subagent ${header}`) && !text.startsWith(`<background-result kind="subagent" ${header}`)) return;
     slot.resolve({ sessionID: metadata.childID, state: metadata.state, report: text });
   }
   function register(editor, managedAgents) {
@@ -65,7 +78,7 @@ export function specialistBarrier(ctx, lifetime, title, timeoutMs = 600000) {
           });
         }
         if (!blocking) return launchChild(call.signal);
-        const signal = AbortSignal.any([call.signal, lifetime, AbortSignal.timeout(timeoutMs)]);
+        const signal = AbortSignal.any([call.signal, lifetime, stream.signal]);
         if (sessionID) {
           const target = await ctx.session.get({ sessionID });
           if (target.parentID !== parent || target.agent !== agent) throw new Error("Resume only your own child with its original role.");
@@ -76,7 +89,8 @@ export function specialistBarrier(ctx, lifetime, title, timeoutMs = 600000) {
         }
         const result = Promise.withResolvers();
         let child;
-        const abort = () => result.resolve({ state: "aborted", report: "Specialist wait was interrupted or timed out." });
+        const abort = () => result.resolve({ state: "aborted", report: stream.signal.aborted
+          ? "OpenCode event stream closed; specialist wait aborted." : "Specialist wait was interrupted." });
         signal.addEventListener("abort", abort, { once: true });
         try {
           signal.throwIfAborted();
@@ -103,5 +117,5 @@ export function specialistBarrier(ctx, lifetime, title, timeoutMs = 600000) {
       };
     });
   }
-  return { notice, register, inBackground };
+  return { notice, register, inBackground, streamClosed: () => stream.abort() };
 }

@@ -21,7 +21,7 @@ function setup() {
   const launch = jest.fn(async (args, call) => {
     parent = call.sessionID;
     target = args.agent;
-    await call.progress(receipt.metadata);
+    await call.progress({ ...receipt.metadata, sessionID: args.sessionID || "child" });
     childReady.resolve();
     return receipt;
   });
@@ -36,7 +36,7 @@ function setup() {
       metadata: { source: "subagent", childID, state }
     } } }
   });
-  return { call, notice, ctx, ready: childReady.promise, lifetime, progress, launch, receipt };
+  return { call, notice, event: barrier.notice, streamClosed: barrier.streamClosed, ctx, ready: childReady.promise, lifetime, progress, launch, receipt };
 }
 
 test.each(["completed", "error", "cancelled"])("returns the native %s report only for this runner and leaf", async state => {
@@ -91,6 +91,36 @@ test("unload interrupts a pending runner wait", async () => {
   await f.ready;
   f.lifetime.abort();
   expect((await work).content).toMatch(/^aborted:/);
+  expect(f.ctx.session.interrupt).toHaveBeenCalledWith({ sessionID: "child", resume: false });
+});
+
+test.each([
+  ["session.execution.interrupted", { reason: "user" }, "cancelled: Specialist execution interrupted (user)."],
+  ["session.execution.failed", { error: { message: "provider unavailable" } }, "error: provider unavailable"]
+])("%s settles only the affected child without a native report", async (type, detail, content) => {
+  const f = setup();
+  const get = f.ctx.session.get;
+  f.ctx.session.get = input => get(input.sessionID === "sibling" ? { sessionID: "child" } : input);
+  const first = f.call();
+  await f.ready;
+  let siblingDone = false;
+  const sibling = f.call("workflow_runner", { sessionID: "sibling" }).then(r => { siblingDone = true; return r; });
+  await new Promise(resolve => setImmediate(resolve));
+  f.event({ type, data: { sessionID: "child", ...detail } });
+  expect((await first).content).toBe(content);
+  f.notice("runner", "child", "cancelled"); // late report for the old slot
+  expect(siblingDone).toBe(false);
+  expect(f.ctx.session.interrupt).not.toHaveBeenCalled();
+  f.notice("runner", "sibling", "completed");
+  expect((await sibling).content).toMatch(/^completed:/);
+});
+
+test("loss of the event subscription cannot strand a wait", async () => {
+  const f = setup();
+  const work = f.call();
+  await f.ready;
+  f.streamClosed();
+  expect((await work).content).toMatch(/^aborted: OpenCode event stream closed/);
   expect(f.ctx.session.interrupt).toHaveBeenCalledWith({ sessionID: "child", resume: false });
 });
 

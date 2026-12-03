@@ -89,7 +89,7 @@ The runner calls `subagent({agent, description, prompt})` once per assignment. S
 
 Omit `sessionID` for a new child. For a blocking follow-up, pass an idle child’s `sessionID` with its original role. Optional `model` goes to the native executor. OpenCode checks mode, permissions and depth. Bundled leaf specialists cannot delegate further in either timing mode. For a nested NomadWorks call, the wrapper waits for its terminal native report to enter the caller’s inbox and returns the report in `content`. A call from a root session returns its launch receipt immediately. Both paths preserve native session links and live progress. No completion tool or synthetic relay is needed.
 
-A wait is local to the tool call and is not restart-safe. Stopping the call, unloading the plugin, or exceeding ten minutes aborts the wait and requests interruption of the launched child. After interruption, verify the task and session state before reassigning work.
+A blocking call has no NomadWorks time limit. If OpenCode signals that the child was interrupted or failed, that call returns `cancelled` or `error` even if no child report arrives. Its siblings continue, and the caller reviews the results once all calls in the step settle. Stopping the calling tool, unloading the plugin, or losing the event subscription aborts pending waits affected by that stop and requests interruption of their children. Waits are local to the service process and are not restart-safe.
 
 ### Worktree ownership
 

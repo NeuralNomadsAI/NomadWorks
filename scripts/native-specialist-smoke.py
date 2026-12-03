@@ -3,6 +3,7 @@
 Exercises native runner/specialist blocking with a private service and deterministic loopback
 model. No provider credentials or changes to an existing project are needed.
 """
+import argparse
 import base64
 import http.server
 import json
@@ -65,10 +66,11 @@ class Model(http.server.BaseHTTPRequestHandler):
                 qa_ready.wait(50)
             if role == "lead":
                 approval.wait(50)
+            recommendation = "QA cancelled; Tech Lead approved." if self.server.interrupt_qa else "Final recommendation: accept SCR-005."
             replies = {"lead": "LATE_TECH_LEAD_APPROVAL", "qa": "QA_VERIFIED", "pma": "PMA available",
-                       "runner": ("Final recommendation: accept SCR-005." if all(
+                       "runner": (recommendation if all(
                            any(m["role"] == "tool" and expected in str(m["content"]) for m in msgs)
-                           for expected in ("QA_VERIFIED", "LATE_TECH_LEAD_APPROVAL"))
+                           for expected in ("cancelled:" if self.server.interrupt_qa else "QA_VERIFIED", "LATE_TECH_LEAD_APPROVAL"))
                                   else "QA passed; waiting for Tech Lead." if "QA_VERIFIED" in str(msgs)
                                   else "Progress: waiting for specialists.")}
             delta = {"content": replies.get(role, "Round finished.")}
@@ -175,8 +177,12 @@ def run(tmp, model):
         eventually(lambda: {progress.get((runner, p["id"]), {}).get("sessionID") for p in running} == {s["id"] for s in native},
                    "native child IDs in live tool progress")
         assert {p["state"]["input"]["agent"] for p in running} == {"qa_engineer", "tech_lead"}
+        if model.interrupt_qa:
+            qa = next(s["id"] for s in native if s["agent"] == "qa_engineer")
+            api(f"session/{qa}/interrupt", {"resume": False})
         qa_ready.set()
-        eventually(lambda: any(s.get("outcome")=="succeeded" and s["agent"]=="qa_engineer" for s in api("session?parentID="+runner)["data"]), "early QA idle")
+        qa_outcome = "interrupted" if model.interrupt_qa else "succeeded"
+        eventually(lambda: any(s.get("outcome")==qa_outcome and s["agent"]=="qa_engineer" for s in api("session?parentID="+runner)["data"]), "early QA idle")
         assert attempts["runner"] == 1 and not synthetic(pma)
         api(f"session/{pma}/prompt", {"text": "Unrelated question while the specialist is still busy."})
         def answered():
@@ -185,7 +191,8 @@ def run(tmp, model):
             return boundary is not None and any(m["type"] == "assistant" and m["time"].get("completed") for m in history[boundary+1:])
         eventually(answered, "PMA handling unrelated work")
         approval.set()
-        eventually(lambda: any("Final recommendation: accept SCR-005." in t for t in synthetic(pma)), "late final relay without a PMA re-prompt")
+        expected = "QA cancelled; Tech Lead approved." if model.interrupt_qa else "Final recommendation: accept SCR-005."
+        eventually(lambda: any(expected in t for t in synthetic(pma)), "runner recommendation without a PMA re-prompt")
         reports = synthetic(pma)
         assert len(reports) == 1 and attempts["runner"] == 2, reports
         assert {p["state"]["metadata"]["sessionID"] for p in child_calls() if p["state"]["status"] == "completed"} == {s["id"] for s in native}
@@ -214,8 +221,12 @@ def run(tmp, model):
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--interrupt-qa", action="store_true", help="Interrupt QA while the second specialist is running.")
+    args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="nomadworks-native-") as directory:
         with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Model) as model:
+            model.interrupt_qa = args.interrupt_qa
             threading.Thread(target=model.serve_forever, daemon=True).start()
             try:
                 run(Path(directory).resolve(), model)

@@ -187,6 +187,29 @@ test("refuses to reopen an ambiguous legacy ID", async () => {
   expect(fs.existsSync(path.join(f.directory, ".nomadworks/runtime/discussions/DISCUSSION-001-transcript.md"))).toBe(false);
 });
 
+test.each([false, true])("stopping an empty discussion cleans it up without summarizing (reopened: %s)", async reopened => {
+  const f = await fixture("mini");
+  const id = "DISCUSSION-001";
+  const summary = path.join(f.directory, "tasks/discussions", `${id}-empty.md`);
+  const runtime = path.join(f.directory, ".nomadworks/runtime/discussions");
+  fs.mkdirSync(runtime, { recursive: true });
+  if (reopened) {
+    fs.mkdirSync(path.dirname(summary), { recursive: true });
+    fs.writeFileSync(summary, "Prior summary");
+  }
+  const args = reopened ? { existing_discussion_id: id } : { title: "Empty" };
+  await f.execute("nomadworks_start_discussion", { ...args, previous_message_count: 0 });
+  expect(fs.existsSync(path.join(runtime, `${id}-transcript.md`))).toBe(true);
+  const result = await f.execute("nomadworks_stop_discussion", {});
+  expect(result.content).toContain("to summarize");
+  expect(result.content).toContain("deleted");
+  expect(f.ctx.session.create).not.toHaveBeenCalled();
+  expect(fs.readdirSync(runtime)).toEqual([]);
+  expect((await f.execute("nomadworks_stop_discussion", {})).content).toContain("No active discussion");
+  if (reopened) expect(fs.readFileSync(summary, "utf8")).toBe("Prior summary");
+  else expect(fs.existsSync(summary)).toBe(false);
+});
+
 test("records answered question forms once in the active discussion", async () => {
   const f = await fixture("mini");
   await f.execute("nomadworks_start_discussion", { title: "Exports", previous_message_count: 0 });

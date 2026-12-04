@@ -327,6 +327,11 @@ function findDiscussionById(worktree, discussionID) {
   };
 }
 
+function emptyTranscriptBody(title, priorSummaryPath) {
+  const reference = priorSummaryPath ? `## Prior Summary Reference\nSource summary file: ${priorSummaryPath}\n\n` : "";
+  return `# Discussion: ${title}\n\n${reference}## Messages`;
+}
+
 function parseDiscussionFile(filePath) {
   const raw = fs.readFileSync(filePath, "utf8");
   const { data, body } = parseFrontmatter(raw);
@@ -1031,14 +1036,7 @@ async function setupNomadWorks(ctx) {
             session_id: sessionID,
             appended_message_ids: []
           };
-          const body = [
-            `# Discussion: ${discussionTitle}`,
-            "",
-            "## Prior Summary Reference",
-            `Source summary file: ${identity.summaryRelativePath}`,
-            "",
-            "## Messages"
-          ].join("\n");
+          const body = emptyTranscriptBody(discussionTitle, identity.summaryRelativePath);
           try {
             writeDiscussionFile(identity.transcriptAbsolutePath, frontmatter, body, "wx");
           } catch (err) {
@@ -1063,7 +1061,7 @@ async function setupNomadWorks(ctx) {
               writeDiscussionFile(identity.transcriptAbsolutePath, {
                 id: identity.id, title: discussionTitle, status: "active", agent,
                 session_id: sessionID, appended_message_ids: []
-              }, `# Discussion: ${discussionTitle}\n\n## Messages`, "wx");
+              }, emptyTranscriptBody(discussionTitle), "wx");
               break;
             } catch (err) {
               if (err.code !== "EEXIST") throw err;
@@ -1117,6 +1115,19 @@ async function setupNomadWorks(ctx) {
             if (!latest) return `SUCCESS: Discussion closed. Final Summary: ${existing.summaryPath}`;
             if (latest.status === "summarizing") return summaryAcknowledgement(latest);
             existing = latest;
+          }
+          const body = parseDiscussionFile(discussionPath).body.trim();
+          if (!body || body === emptyTranscriptBody(existing.title) || body === emptyTranscriptBody(existing.title, existing.summaryPath)) {
+            delete discussionRegistry.active[sessionID];
+            saveDiscussionRegistry(worktree, discussionRegistry);
+            try {
+              fs.unlinkSync(discussionPath);
+            } catch (err) {
+              discussionRegistry.active[sessionID] = existing;
+              saveDiscussionRegistry(worktree, discussionRegistry);
+              throw err;
+            }
+            return `SUCCESS: Nothing in ${existing.id} to summarize. The discussion was closed and its empty transcript was deleted.`;
           }
           const native = (await ctx.tool.list()).find(tool => tool.id === "subagent");
           if (!native) throw new Error("The native subagent tool is unavailable.");

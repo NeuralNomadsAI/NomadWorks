@@ -75,6 +75,8 @@ Also provide:
 
 Stops the automatic discussion transcript for the current session.
 
+If no messages were recorded, the tool deletes the empty transcript, clears the active discussion, and reports that there was nothing to summarize. No Business Analyst is launched. For a reopened discussion, the prior summary is preserved.
+
 This tool freezes capture, starts a native `business_analyst` child of the calling
 session and returns its ID. The caller stays available; repeated stops while the
 BA is working do not launch another child. OpenCode delivers the BA’s report.

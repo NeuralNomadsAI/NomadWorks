@@ -187,6 +187,29 @@ test("refuses to reopen an ambiguous legacy ID", async () => {
   expect(fs.existsSync(path.join(f.directory, ".nomadworks/runtime/discussions/DISCUSSION-001-transcript.md"))).toBe(false);
 });
 
+test("records answered question forms once in the active discussion", async () => {
+  const f = await fixture("mini");
+  await f.execute("nomadworks_start_discussion", { title: "Exports", previous_message_count: 0 });
+  const transcript = path.join(f.directory, ".nomadworks/runtime/discussions/DISCUSSION-001-transcript.md");
+  const original = fs.readFileSync(transcript, "utf8");
+  const fields = [{ key: "formats", description: "Which formats?" }, { key: "reason", description: "Why?" }];
+  const get = jest.fn(async ({ formID }) => ({ metadata: { kind: formID }, fields }));
+  f.ctx.session.form = { get };
+  const reply = { sessionID: "pma", id: "question", answer: { formats: ["CSV", "JSON"], reason: "For import" } };
+  await f.emit("form.created", reply);
+  await f.emit("form.cancelled", reply);
+  await f.emit("form.replied", { ...reply, sessionID: "other" });
+  expect(get).not.toHaveBeenCalled();
+  await f.emit("form.replied", { ...reply, id: "other-form" });
+  expect(fs.readFileSync(transcript, "utf8")).toBe(original);
+  await f.emit("form.replied", reply);
+  await f.emit("form.replied", reply);
+  const text = fs.readFileSync(transcript, "utf8");
+  expect(text.match(/Which formats\?/g)).toHaveLength(1);
+  expect(text).toContain("**User answered:** CSV, JSON");
+  expect(text).toContain("**Question:** Why?\n**User answered:** For import");
+});
+
 test("backfills, records completed discussion text once, and only archives a verified summary", async () => {
   const f = await fixture("mini");
   f.messages.set("pma", [{ id: "earlier", type: "user", text: "Earlier context" }]);

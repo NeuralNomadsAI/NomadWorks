@@ -353,9 +353,8 @@ function appendDiscussionMessage(filePath, speaker, text, messageID = null) {
   const nextFrontmatter = { ...data };
   if (messageID) {
     const prior = Array.isArray(nextFrontmatter.appended_message_ids) ? nextFrontmatter.appended_message_ids : [];
-    if (!prior.includes(messageID)) {
-      nextFrontmatter.appended_message_ids = [...prior, messageID];
-    }
+    if (prior.includes(messageID)) return;
+    nextFrontmatter.appended_message_ids = [...prior, messageID];
   }
   writeDiscussionFile(filePath, nextFrontmatter, nextBody);
 }
@@ -1326,7 +1325,7 @@ ${YAML.stringify(dumpConfig).trim()}
 
   void (async () => {
     const outcomes = { "session.execution.succeeded": "succeeded", "session.execution.failed": "failed", "session.execution.interrupted": "interrupted" };
-    for await (const event of ctx.event.subscribe({ types: ["session.inbox.enqueued", "session.inbox.delivered", "session.step.ended", ...Object.keys(outcomes)], signal })) {
+    for await (const event of ctx.event.subscribe({ types: ["session.inbox.enqueued", "session.inbox.delivered", "session.step.ended", "form.replied", ...Object.keys(outcomes)], signal })) {
       if (event.location && event.location.directory !== location.directory) continue;
       barrier.notice(event);
       if (event.type === "session.inbox.enqueued") continue;
@@ -1340,8 +1339,25 @@ ${YAML.stringify(dumpConfig).trim()}
       }
       const discussion = active[sessionID];
       if (discussion?.status !== "active") continue;
-      const messageID = event.type === "session.inbox.delivered" ? event.data.inboxID : event.data.assistantMessageID;
       try {
+        if (event.type === "form.replied") {
+          const { id: formID, answer } = event.data;
+          const form = await ctx.session.form.get({ sessionID, formID }, { signal });
+          if (signal.aborted || form.metadata?.kind !== "question") continue;
+          const replies = [];
+          for (const field of form.fields) {
+            const value = answer[field.key];
+            const answers = Array.isArray(value) ? value : [value];
+            const selected = answers.filter(item => typeof item === "string" && item.trim());
+            if (selected.length) replies.push(`**Question:** ${field.description ?? field.key}\n**User answered:** ${selected.join(", ")}`);
+          }
+          const current = loadDiscussionRegistry(worktree).active[sessionID];
+          if (replies.length && current?.status === "active" && current.id === discussion.id) {
+            appendDiscussionMessage(path.join(worktree, discussion.transcriptPath), "Question tool", replies.join("\n\n"), `form:${sessionID}:${formID}`);
+          }
+          continue;
+        }
+        const messageID = event.type === "session.inbox.delivered" ? event.data.inboxID : event.data.assistantMessageID;
         const messages = await ctx.session.context({ sessionID }, { signal });
         if (!signal.aborted) appendConversationMessages(worktree, sessionID, messages.filter(message => message.id === messageID));
       } catch (err) {

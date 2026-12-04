@@ -66,6 +66,7 @@ Also provide:
 - Use `existing_discussion_id` plus `previous_message_count` to reopen an older discussion and include a small amount of newer conversation that happened before the reopen call.
 - Only one active discussion is allowed per session.
 - While active, raw discussion transcripts are stored in `.nomadworks/runtime/discussions/`.
+- When you submit a `question` tool answer during an active discussion, the transcript records the question and your answer together. Opening or dismissing the question adds nothing.
 - The durable workflow artifact is written to `tasks/discussions/` when the discussion is stopped and summarized.
 - Active discussion state is persisted in `.nomadworks/runtime/discussions.json`.
 - Only discussion-capable agents should use these discussion tools.

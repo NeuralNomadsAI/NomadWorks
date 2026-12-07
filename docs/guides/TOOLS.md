@@ -86,13 +86,13 @@ capture. Pending child IDs are recorded in the registry for recovery after reloa
 
 ## `nomadworks_roundtable`
 
-PMA or Workflow Runner may explicitly start a round table. This standalone tool does not change the pre-task sync or the PO discussion workflow.
+Only `product_manager` and `workflow_runner` may start or resume a round table. Only the assigned `roundtable_host` session may use the internal `nomadworks_roundtable_host` tool. This standalone tool does not change the pre-task sync or the PO discussion workflow.
 
 ```json
 {"action":"start","topic":"Review the export proposal. Which assumptions differ?","participants":["business_analyst","tech_lead"]}
 ```
 
-Use at least two distinct, enabled, subagent-capable specialists in speaking order. Start does not accept an ID. The tool returns a generated ID immediately. A hidden `roundtable_host` is a native child of the caller; each participant is a native child of the host. The caller must be allowed to delegate to the participants, and ordinary native agent-mode, permission and depth limits apply. The table takes two levels below its caller (three levels total when called by a PMA child). It does not increase the configured depth.
+Use at least two distinct, enabled, subagent-capable specialists in speaking order. Start does not accept an ID. The tool returns a generated ID immediately. A hidden `roundtable_host` is a native child of the caller; each participant is a native child of the host. The caller must be allowed to delegate to the participants, and ordinary native agent-mode, permission and depth limits apply. The table takes two levels below its caller (depth three for PMA → Workflow Runner → host → specialist). It does not increase the configured depth.
 
 Each agent uses one session across rounds. The first pass includes preceding turns; later prompts include turns since that agent last spoke. Replies remain visible in the native chats and are recorded verbatim. To pass, use `nomadworks_roundtable_nothing_further_to_add` alone in the reply body, optionally after the normal `[Agent Message] From: <speaker> To: roundtable_host` signature. After the opening round, one full round of passes ends discussion; a pass does not imply agreement. New tables allow up to five discussion rounds. If discussion is still open, round six requests final views and ends the table.
 

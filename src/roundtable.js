@@ -140,8 +140,8 @@ export function roundtables(ctx, worktree, barrier, catalog) {
   }
 
   async function start(input, call) {
-    if (!["product_manager", "workflow_runner"].includes(call.agent) || !catalog()[host])
-      throw new Error("Round tables require an enabled host and a PMA or Workflow Runner caller.");
+    if (!["product_manager", "workflow_runner"].includes(call.agent)) throw new Error("Only PMA or Workflow Runner may start or resume a round table.");
+    if (!catalog()[host]) throw new Error("Round tables require an enabled host.");
     let record;
     if (input.action === "start") {
       if (input.resume_id !== undefined || !input.topic?.trim()) throw new Error("Start requires a topic and participants, without an ID.");

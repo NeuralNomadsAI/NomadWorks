@@ -117,6 +117,7 @@ test("resume retries the first unrecorded turn in the existing specialist sessio
 test("rejects conflicting parameters, unavailable participants, unauthorized launches and live resumes", async () => {
   const f = fixture();
   const table = f.load();
+  await expect(table.start(start, { ...call, agent: "developer" })).rejects.toThrow(/Only PMA or Workflow Runner/);
   await expect(table.start({ ...start, resume_id: "ROUNDTABLE-050" }, call)).rejects.toThrow(/without an ID/);
   await expect(table.start({ ...start, participants: ["tech_lead", "unknown"] }, call)).rejects.toThrow(/Unavailable/);
   f.permission.mockRejectedValueOnce(new Error("denied"));
@@ -126,4 +127,13 @@ test("rejects conflicting parameters, unavailable participants, unauthorized lau
   f.get.mockResolvedValue({ time: { busy: 3, idle: 2 } });
   await expect(table.start({ action: "resume", resume_id: id }, call)).rejects.toThrow(/active/);
   expect(f.launch).toHaveBeenCalledTimes(1);
+});
+
+test("Workflow Runner can start and resume its own round table", async () => {
+  const table = fixture().load();
+  const runner = { ...call, agent: "workflow_runner", sessionID: "runner" };
+  const id = await table.start(start, runner);
+  const resume = { action: "resume", resume_id: id };
+  await expect(table.start(resume, call)).rejects.toThrow(/original caller/);
+  await expect(table.start(resume, runner)).resolves.toBe(id);
 });

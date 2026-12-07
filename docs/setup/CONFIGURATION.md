@@ -49,15 +49,15 @@ agents:
 - Intended for: repositories that need the complete role set, including `workflow_runner`
 - Supports: `tiny`, `standard`, and `complex`
 
-Managed workflow delegation checks two logical levels: PMA → Workflow Runner → specialist.
+The longest standard full-team path has three delegation levels: PMA → Workflow Runner → round-table host → specialist. Specialists cannot delegate, even when the configured maximum depth would permit another level.
 At startup and after initialization, an enabled full team ensures this project setting exists:
 
 ```json
-{ "experimental": { "subagent_depth": 2 } }
+{ "experimental": { "subagent_depth": 3 } }
 ```
 
 NomadWorks updates an existing project `opencode.json(c)` or creates `opencode.jsonc`
-in the checkout. It preserves comments, sibling settings and depths of 2 or higher.
+in the checkout. It preserves comments, sibling settings and depths of 3 or higher.
 An uninitialized, disabled or mini team does not change depth. Higher-priority
 managed settings still apply.
 

@@ -139,7 +139,7 @@ test.each(["mini", "full"])("init reloads the catalogs for %s mode", async mode 
   expect(f.agents.has("workflow_runner")).toBe(mode === "full");
   expect(fs.existsSync(path.join(f.directory, "opencode.jsonc"))).toBe(mode === "full");
   if (mode === "full") {
-    expect(JSON.parse(fs.readFileSync(path.join(f.directory, "opencode.jsonc"))).experimental.subagent_depth).toBe(2);
+    expect(JSON.parse(fs.readFileSync(path.join(f.directory, "opencode.jsonc"))).experimental.subagent_depth).toBe(3);
     const allow = action => ({ action, resource: "*", effect: "allow" });
     expect(f.agents.get("product_manager").permissions).toContainEqual(allow("subagent"));
     expect(f.agents.get("workflow_runner").permissions).not.toContainEqual(allow("subagent"));
@@ -147,6 +147,17 @@ test.each(["mini", "full"])("init reloads the catalogs for %s mode", async mode 
   expect(f.tools.size).toBe(7); // six NomadWorks tools plus native subagent
   f.cleanup();
   expect(f.subscriptionSignal.aborted).toBe(true);
+});
+
+test("specialists cannot launch a child even if the native tool is visible", async () => {
+  const f = await fixture("full");
+  for (const agent of ["business_analyst", "technical_architect", "developer", "qa_engineer", "tech_lead", "ui_ux_designer"]) {
+    const event = { agent, tools: { subagent: { description: "Native tool" } } };
+    f.hooks["session.context"](event);
+    expect(event.tools.subagent.description).toContain("cannot launch");
+    await expect(f.hooks["execute.before"]({ agent, tool: "subagent", input: { agent: "developer" } }))
+      .rejects.toThrow("specialists do not delegate");
+  }
 });
 
 test.each(["mini", "full"])("describes lineage timing without agent configuration in %s mode", async mode => {

@@ -1316,7 +1316,9 @@ ${YAML.stringify(dumpConfig).trim()}
     if (event.agent !== "roundtable_host") delete event.tools.nomadworks_roundtable_host;
     if (!["product_manager", "workflow_runner"].includes(event.agent)) delete event.tools.nomadworks_roundtable;
     if (repoCfg.enabled && agentSnapshot[event.agent] && event.tools.subagent) {
-      event.tools.subagent.description += "\nNomadWorks delegation: root sessions receive a background receipt. A session that already has a parent waits for the terminal report when calling a NomadWorks agent. Issue independent blocking calls together. External agents retain native behavior.";
+      event.tools.subagent.description += specialistRoles.includes(event.agent)
+        ? "\nNomadWorks specialists cannot launch or resume subagents. Return your findings to your parent."
+        : "\nNomadWorks delegation: root sessions receive a background receipt. A session that already has a parent waits for the terminal report when calling a NomadWorks agent. Issue independent blocking calls together. External agents retain native behavior.";
     }
   });
   await ctx.tool.hook("execute.before", async event => {

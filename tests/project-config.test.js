@@ -18,12 +18,12 @@ test("edits the winning project experimental block, preserving comments, trailin
   const config = path.join(root, ".opencode", "opencode.jsonc");
   fs.mkdirSync(path.dirname(config));
   fs.writeFileSync(base, '{"experimental":{"subagent_depth":1}}');
-  const original = '{\r\n  // user preference\r\n  "experimental": {"todo": true, "subagent_depth": 1,},\r\n}\r\n';
+  const original = '{\r\n  // user preference\r\n  "experimental": {"todo": true, "subagent_depth": 2,},\r\n}\r\n';
   fs.writeFileSync(config, original);
   ensureRunnerDepth(root);
-  expect(fs.readFileSync(config, "utf8")).toBe(original.replace(": 1", ": 2"));
+  expect(fs.readFileSync(config, "utf8")).toBe(original.replace(": 2", ": 3"));
   expect(JSON.parse(fs.readFileSync(base)).experimental.subagent_depth).toBe(1);
-  const higher = original.replace(": 1", ": 4");
+  const higher = original.replace(": 2", ": 4");
   fs.writeFileSync(config, higher);
   const inode = fs.statSync(config).ino;
   ensureRunnerDepth(root);

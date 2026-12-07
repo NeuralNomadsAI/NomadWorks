@@ -3,6 +3,8 @@ import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { applyEdits, modify, parse } from "jsonc-parser";
 
+const minimumRunnerDepth = 3; // PMA → Workflow Runner → round-table host → specialist
+
 // OpenCode takes the entire experimental block from the highest-priority
 // document defining it. Edit that project document rather than shadowing it.
 export function ensureRunnerDepth(root, directory = root) {
@@ -36,8 +38,8 @@ export function ensureRunnerDepth(root, directory = root) {
     throw new Error(`Cannot edit non-object experimental block in ${file}`);
   }
   const depth = config.experimental?.subagent_depth;
-  if (Number.isInteger(depth) && depth >= 2) return;
-  const text = applyEdits(original, modify(original, ["experimental", "subagent_depth"], 2, {
+  if (Number.isInteger(depth) && depth >= minimumRunnerDepth) return;
+  const text = applyEdits(original, modify(original, ["experimental", "subagent_depth"], minimumRunnerDepth, {
     formattingOptions: { insertSpaces: !/^\t/m.test(original), tabSize: 2, eol: original.includes("\r\n") ? "\r\n" : "\n" }
   }));
   if (!target && !fallback) {

@@ -144,7 +144,7 @@ test.each(["mini", "full"])("init reloads the catalogs for %s mode", async mode 
     expect(f.agents.get("product_manager").permissions).toContainEqual(allow("subagent"));
     expect(f.agents.get("workflow_runner").permissions).not.toContainEqual(allow("subagent"));
   }
-  expect(f.tools.size).toBe(5); // four NomadWorks tools plus native subagent
+  expect(f.tools.size).toBe(7); // six NomadWorks tools plus native subagent
   f.cleanup();
   expect(f.subscriptionSignal.aborted).toBe(true);
 });

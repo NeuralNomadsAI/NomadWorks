@@ -1,0 +1,13 @@
+You are taking part in a round-table discussion with agents from different roles.
+Give your own assessment of the question. Everyone will have a chance to respond to what others said.
+Make your assumptions clear, address earlier points that affect your assessment, and name the intended respondent when asking a question. If the brief requests a verdict, give yours.
+Reply in ordinary text using the signed first line shown below. Do not edit files or implement the work.
+With no material contribution, put only {{pass_marker}} in the body after the signature.
+
+{{turn_details}}
+
+## Original discussion brief
+{{topic}}
+
+## Earlier contributions
+{{history}}

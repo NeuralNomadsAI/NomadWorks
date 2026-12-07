@@ -8,6 +8,7 @@ import { execFileSync } from "node:child_process";
 import { busyLegacyRunners, workflowOwnership } from "./workflow.js";
 import { ensureRunnerDepth } from "./project-config.js";
 import { specialistBarrier, specialistRoles } from "./specialists.js";
+import { roundtables } from "./roundtable.js";
 import { Plugin } from "@opencode/plugin";
 import { nomadworks_validate_logic } from "./validate_logic.js";
 
@@ -16,7 +17,7 @@ const BUNDLE_AGENTS_DIR = path.join(PKG_ROOT, "agents");
 const BUNDLE_POLICIES_DIR = path.join(PKG_ROOT, "policies");
 const TEMPLATES_DIR = path.join(PKG_ROOT, "templates");
 const MANDATORY_AGENTS = new Set(["product_manager", "business_analyst", "tech_lead"]);
-const MINI_MODE_AGENTS = new Set(["product_manager", "business_analyst", "tech_lead"]);
+const MINI_MODE_AGENTS = new Set(["product_manager", "business_analyst", "tech_lead", "roundtable_host"]);
 const NOMADWORKS_DIRNAME = ".nomadworks";
 const LEGACY_NOMADWORKS_DIRNAME = ".codenomad";
 
@@ -832,6 +833,7 @@ async function setupNomadWorks(ctx) {
 
   const ownership = workflowOwnership(worktree);
   const barrier = specialistBarrier(ctx, signal, childTitle);
+  const tables = roundtables(ctx, worktree, barrier, () => agentSnapshot);
   function restoreDiscussion(parent, discussion, reason) {
     const registry = loadDiscussionRegistry(worktree);
     const entry = registry.active[parent];
@@ -1090,6 +1092,22 @@ async function setupNomadWorks(ctx) {
         return `SUCCESS: Discussion ${action}.\nID: ${entry.id}\nTitle: ${discussionTitle}\nTranscript: ${entry.transcriptPath}\nFinal Summary Target: ${entry.summaryPath}\nStatus: active\nBackfilled messages: ${backfilled}`;
       }
     }),
+    nomadworks_roundtable: tool({
+      description: "Start a background agent round table or resume an interrupted one. Returns its ID immediately; the caller receives the summary path or a resume instruction when it ends.",
+      args: {
+        action: { type: "string", enum: ["start", "resume"] },
+        topic: string("Start only: the original discussion brief."),
+        participants: { type: "array", items: { type: "string" }, description: "Start only: distinct participating specialists in speaking order." },
+        resume_id: string("Resume only: ID from the original start response or failure notice.")
+      },
+      required: ["action"],
+      execute: tables.start
+    }),
+    nomadworks_roundtable_host: tool({
+      description: "Internal host turn: run the assigned discussion, or submit its final Markdown summary.",
+      args: { id: string("Assigned round-table ID"), summary: string("Finished summary; omit to run the rounds.") },
+      required: ["id"], execute: tables.hostStep
+    }),
     nomadworks_stop_discussion: tool({
       description: "Freeze this session's transcript and launch a background Business Analyst child to summarize it",
       args: {},
@@ -1295,6 +1313,8 @@ ${YAML.stringify(dumpConfig).trim()}
     editor.default("product_manager");
   });
   await ctx.session.hook("context", event => {
+    if (event.agent !== "roundtable_host") delete event.tools.nomadworks_roundtable_host;
+    if (!["product_manager", "workflow_runner"].includes(event.agent)) delete event.tools.nomadworks_roundtable;
     if (repoCfg.enabled && agentSnapshot[event.agent] && event.tools.subagent) {
       event.tools.subagent.description += "\nNomadWorks delegation: root sessions receive a background receipt. A session that already has a parent waits for the terminal report when calling a NomadWorks agent. Issue independent blocking calls together. External agents retain native behavior.";
     }
@@ -1307,6 +1327,9 @@ ${YAML.stringify(dumpConfig).trim()}
       event.input = { ...input, description: childTitle(input.agent, input.description) };
     }
     if (agentSnapshot[event.agent] && specialistRoles.includes(event.agent)) throw new Error("NomadWorks specialists do not delegate.");
+    if (event.agent === "roundtable_host" || input?.agent === "roundtable_host") {
+      throw new Error("Round-table delegation is managed by nomadworks_roundtable.");
+    }
     if (input?.agent === "workflow_runner") {
       if (!agentSnapshot.workflow_runner || operatingTeamMode !== "full") throw new Error("Workflow Runner requires full mode.");
       if (!input.sessionID && (await busyLegacyRunners(ctx, worktree)).length) throw new Error("A legacy implementation workflow is still running.");
@@ -1320,7 +1343,7 @@ ${YAML.stringify(dumpConfig).trim()}
       editor.add({
         ...definition,
         name,
-        options: { permission: name },
+        options: { permission: name, ...(name.startsWith("nomadworks_roundtable") ? { codemode: false } : {}) },
         async execute(args, context) {
           const session = await ctx.session.get({ sessionID: context.sessionID });
           if (checkoutRoot(session.location.directory) !== worktree) {

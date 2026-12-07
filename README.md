@@ -104,6 +104,7 @@ NomadWorks provides these plugin tools:
 - `nomadworks_validate`
 - `nomadworks_start_discussion`
 - `nomadworks_stop_discussion`
+- `nomadworks_roundtable` (standalone, asynchronous specialist discussion)
 
 For arguments, behavior, and team-mode availability, see [Plugin Tools](docs/guides/TOOLS.md).
 

@@ -84,6 +84,28 @@ NomadWorks archives the transcript only after successful execution and verificat
 of the new or updated summary file. Failure or cancellation restores active
 capture. Pending child IDs are recorded in the registry for recovery after reload.
 
+## `nomadworks_roundtable`
+
+PMA or Workflow Runner may explicitly start a round table. This standalone tool does not change the pre-task sync or the PO discussion workflow.
+
+```json
+{"action":"start","topic":"Review the export proposal. Which assumptions differ?","participants":["business_analyst","tech_lead"]}
+```
+
+Use at least two distinct, enabled, subagent-capable specialists in speaking order. Start does not accept an ID. The tool returns a generated ID immediately. A hidden `roundtable_host` is a native child of the caller; each participant is a native child of the host. The caller must be allowed to delegate to the participants, and ordinary native agent-mode, permission and depth limits apply. The table takes two levels below its caller (three levels total when called by a PMA child). It does not increase the configured depth.
+
+Each agent uses one session across rounds. The first pass includes preceding turns; later prompts include turns since that agent last spoke. Replies remain visible in the native chats and are recorded verbatim. To pass, use `nomadworks_roundtable_nothing_further_to_add` alone in the reply body, optionally after the normal `[Agent Message] From: <speaker> To: roundtable_host` signature. After the opening round, one full round of passes ends discussion; a pass does not imply agreement. Round five always requests final views and ends the discussion.
+
+The host writes one summary to `tasks/discussions/roundtables/ROUNDTABLE-NNN.md` and reports the ID and verified path to its caller. It covers individual perspectives, questions, decisions, arguments, dissent and outstanding issues. The plugin keeps the topic, native session IDs, in-progress turn and completed transcript in `.nomadworks/runtime/roundtables/ROUNDTABLE-NNN.yaml`. Keep this checkpoint to resume an unfinished discussion.
+
+```json
+{"action":"resume","resume_id":"ROUNDTABLE-001"}
+```
+
+Resume from the original caller using the ID from start or the failure notice. A running or completed table cannot be resumed. An interrupted host may also produce OpenCode's own cancellation notice. The host and child sessions are reused; recorded turns are not repeated. An unrecorded turn is recovered when its completed response can be identified, otherwise it can run again. If only summarization remains, no specialist is called. To revisit a completed discussion, start a new one with the earlier summary path in the brief.
+
+The opening, follow-up and final-turn texts are plugin-internal files in `templates/roundtable/`.
+
 ## Native `subagent` timing
 
 PMA launches `workflow_runner` with native `subagent`. Include a separate line `Task File: tasks/.../task.md` in the launch prompt and save the returned runner `sessionID`. Root PMA receives a background launch receipt and can handle unrelated work. Use native `subagent` with the same ID for follow-ups. In both team modes, [timing follows the caller’s lineage](../setup/CONFIGURATION.md#when-subagent-calls-wait), not the target role.

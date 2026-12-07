@@ -49,7 +49,7 @@ export function specialistBarrier(ctx, lifetime, title) {
         const { agent, description, prompt, sessionID } = input;
         if (!managedAgents.has(agent) || !managedAgents.has(call.agent)) return launch(input, call);
         const parent = call.sessionID;
-        const leaf = specialistRoles.includes(agent);
+        const leaf = specialistRoles.includes(agent) || call.agent === "roundtable_host";
         // A caller with a parent is about to launch (or resume) a grandchild
         // or deeper descendant. No ancestor walk or role-based timing guess.
         const blocking = !backgroundCalls.has(callKey(call)) && Boolean((await ctx.session.get({ sessionID: parent })).parentID);

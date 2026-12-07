@@ -106,8 +106,10 @@ Use this section when a task that was thought to be done must be resumed using t
 - **Workflow Session Resume:** [Reuse the same Workflow Runner `sessionID` if applicable, otherwise write `Not applicable`]
 
 ### Pre Sync
-* **PMA Facilitator:** The Product Manager always runs the sync and records the decision.
-* **Default specialists by complexity:**
+* **Caller:** PMA for direct work; Workflow Runner for its delegated task.
+* **Roundtable:** [Pending table ID; on completion, file-relative link to the published summary]
+* **Readiness:** [Ready or Blocked; update the affected plan or verification steps and name the owner of any blocker.]
+* **Default specialists by complexity (full mode; use BA and Tech Lead in mini mode):**
   * `tiny`: `developer`, `tech_lead`
   * `standard`: `business_analyst`, `technical_architect`
   * `complex`: `business_analyst`, `technical_architect`, `tech_lead`
@@ -135,6 +137,8 @@ Use this section when a task that was thought to be done must be resumed using t
   * `docs`: product, architecture, and task documentation updates
 
 ### Verification
+* **Post-Task Sync:** [Pending table ID; on completion, file-relative link to the published summary]
+* **Result:** [Record each AC's verdict and evidence in the verification map. Name the owner of any correction.]
 * [ ] Tech Lead: Functional & Behavioral Verification
 * [ ] UI / UX Designer: Visual UI/UX Review
 * [ ] Product Manager: Acceptance Criteria and Evidence Coverage Verification

@@ -78,12 +78,12 @@ Your final summary must include `Decisions Taken On PO Behalf`. If none were mad
 ## Operational Cycle
 
 1. **Task Readiness Check:** Read the full task file and verify Required PMA Inputs are present.
-2. **Pre-Task Sync:** Use `subagent` to confirm readiness with the required specialist quorum.
+2. **Pre-Task Sync:** Start `nomadworks_roundtable` with the required specialists. Give them the task and SCR paths and ask whether the plan can be executed and verified as written. Record the table ID as pending under **Pre Sync**. On completion, read the host's summary and link it there using a file-relative link. Apply the agreed changes and record **Ready** or **Blocked**. For either sync, resume an interrupted table with the same ID; if the table cannot run or a blocking question remains, report the blocker to PMA before advancing.
 3. **Plan:** Append/update the Workflow Execution Plan in the task file.
 4. **Delegate Implementation:** Assign implementation to `developer` with the task file path, AC IDs, constraints, and expected evidence.
 5. **Collect Evidence:** Ensure implementation output updates the task file and includes AC traceability.
 6. **Delegate Verification:** Assign verification to `qa_engineer` and technical signoff to `tech_lead`; include the same task file path.
-7. **Bounce Back If Needed:** If QA or Tech Lead rejects the work, send it back to the correct specialist using the same task context. Do not fix it yourself.
+7. **Post-Task Sync:** Once checks finish, convene the reviewers with `nomadworks_roundtable`. Give them the task and evidence paths and ask for a verdict on each AC. Record the ID as pending under **Verification**; on completion, read and link the host's summary there. Update the AC verification map with evidence or required corrections. Send corrections back to the original specialist with `subagent` and verify the revised work before recommending closure.
 8. **Finalize:** Once approved, update task/SCR registries, run required validation, archive the task, and perform the authorized final commit for full-team complex workflows.
 9. **Return Final Summary:** Return an ordinary final reply including AC Coverage, Evidence, Documentation Impact, Decisions Taken On PO Behalf, Commit, Open Risks and Closure Recommendation. Then end the round.
 

@@ -19,15 +19,19 @@ The **Product Manager Agent (PMA)** owns final closure. Subagents (Architect, De
 - `tiny` work stays lightweight and direct.
 - `standard` work stays bounded and uses the normal delivery path.
 - `complex` implementation work uses slice-based decomposition and `workflow_runner`.
-- PMA facilitates pre-sync on direct tasks; the runner facilitates it for its delegated task. The required specialist quorum follows `docs/core/task_model.md`.
+- PMA runs the task syncs for direct work; Workflow Runner runs them for its delegated task. In full mode, use the pre-sync quorum in `docs/core/task_model.md`. In mini mode, convene BA and Tech Lead.
 
 ### 3. Operational Flow (Two-Phase Execution)
 
 The workflow is divided into a **Negotiation Phase** (Human-involved) and a **Delegated Implementation Phase** (Agent-driven within PMA-owned workflows).
 
+For each sync below, the caller starts `nomadworks_roundtable`. Give the participants the question to resolve and the paths to the relevant SCR, task, or evidence: each specialist starts the table in a fresh session. Ask them to discuss their findings in their replies; the host summarizes the exchange.
+
+Record the returned table ID as pending in the SCR or task section named below. Wait for the host's completion notice, read the published summary, and place a file-relative Markdown link to it in that same entry. The caller then updates the affected sections of the SCR or task, even if the result is simply “no changes required.” If interrupted, resume the same ID from the original caller. If the table cannot run or leaves a blocking question unresolved, record the blocker and who must resolve it before continuing. A launch receipt, a pass, or a round limit is not sign-off.
+
 #### Phase 1: Negotiation & Definition (Human-Centric)
 0.  **Requirement Discovery:** User (PO) discusses high-level goals with the PMA and Tech Lead.
-1.  **Pre-Spec-Change Sync:** The PMA orchestrates a sync with the **BA** and **Tech Lead** to draft a **Spec Change Request (SCR)** file in `docs/scrs/SCR-YYYY-MM-DD-SEQ.md`.
+1.  **Pre-Spec-Change Sync:** PMA asks BA and Tech Lead what behavior and acceptance criteria to propose in the draft SCR. PMA links the summary under **Review & Approval**, updates the proposal and criteria, and identifies any decision for the PO.
 2.  **Iteration Loop:** The PO, BA, and Tech Lead iterate on the SCR file until all details are clear and approved.
 3.  **The Truth Anchor:** Once approved, the SCR file serves as the definitive source of truth for the change.
 
@@ -37,9 +41,9 @@ The workflow is divided into a **Negotiation Phase** (Human-involved) and a **De
     *   **Task Decomposition & Impact Mapping:** The PMA and **Technical Architect** review the SCR to map its **Impact Surface**. They then decompose the SCR into slice-based micro-tasks.
     *   **Sequential Loop:** For each Micro-Task:
         1. **Task Initiation:** Activate the task card.
-        2. **Pre-Task Sync:** Confirm readiness.
+        2. **Pre-Task Sync:** Ask whether the task can be implemented and verified as written. Link the summary under **Pre Sync**, apply any agreed plan or verification changes within the approved scope, and record **Ready** or **Blocked** before assigning implementation.
         3. **Implementation:** Delegate Dev/QA.
-        4. **Post-Task Sync:** Collective verification of evidence.
+        4. **Post-Task Sync:** After the checks have run, ask the relevant reviewers which acceptance criteria the evidence satisfies. Link the summary under **Verification** and update the task's verification map with the result and evidence for each criterion. Assign corrections for failed or unverified criteria. On delegated work the runner recommends closure to PMA.
         5. **Finalize, Commit, & Archive:** Finalize code and registries, perform the authorized final commit, and then close the task.
     *   **Next Task:** Proceed to the next Micro-Task only after the previous one is in `tasks/done/`.
 
@@ -61,7 +65,7 @@ The workflow is divided into a **Negotiation Phase** (Human-involved) and a **De
 - **Review & Feedback:** The PMA assigns review and verification work to the appropriate technical specialists, with Tech Lead remaining the default technical review authority.
 - **Commit Authority:** Tech Lead is the default commit authority for direct execution paths. Workflow Runner may perform the final commit only in delegated full-team complex workflows, while PMA remains the final closure authority.
 - **Escalation:** Any persistent blockers or disagreements are reported to the delegating parent and escalated to PMA as needed.
-- **Orchestrated Discussion Workflow:** The PMA may delegate with `subagent`, reuse the resulting `sessionID`, gather specialist input, and synthesize the final decision.
+- **Specialist assignments:** Use `subagent` for implementation, independent checks, and corrections. Use the roundtable for the three syncs above.
 - **Documentation as the Single Source of Truth:** All agents refer to project documentation in `docs/` as the primary authority, and the PMA ensures it stays current.
 - **Git Integration:** Agents use Git under PMA oversight and follow the repository's branching strategy.
 

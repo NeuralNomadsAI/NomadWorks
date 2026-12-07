@@ -47,7 +47,7 @@ This domain does not include:
 - `tiny` work should stay narrowly scoped within one primary slice.
 - `standard` work should remain bounded and keep one dominant slice.
 - `complex` work should be decomposed into slice-based subtasks.
-- PMA always facilitates the discussion, but the required specialist quorum depends on task complexity and impact.
+- PMA convenes the task roundtables for direct work; Workflow Runner convenes them for its delegated task. The caller links each summary in the task and applies its outcome.
 - UI and other user-facing interface work must include `ui_ux_designer` in pre-sync.
 
 ## Key Workflows

@@ -86,7 +86,7 @@ capture. Pending child IDs are recorded in the registry for recovery after reloa
 
 ## `nomadworks_roundtable`
 
-Only `product_manager` and `workflow_runner` may start or resume a round table. Only the assigned `roundtable_host` session may use the internal `nomadworks_roundtable_host` tool. This standalone tool does not change the pre-task sync or the PO discussion workflow.
+Only `product_manager` and `workflow_runner` may start or resume a round table. Use it for the [Pre-Spec-Change, Pre-Task, and Post-Task syncs](../core/agent_orchestration.md): the caller reads the published summary, links it in the SCR or task, and applies the outcome. Only the assigned `roundtable_host` session may use the internal `nomadworks_roundtable_host` tool.
 
 ```json
 {"action":"start","topic":"Review the export proposal. Which assumptions differ?","participants":["business_analyst","tech_lead"]}

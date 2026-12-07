@@ -1,10 +1,4 @@
-This is the last round of the round table. There will be no further rounds.
-State your final view, including unresolved disagreements or uncertainty. Answer outstanding questions where possible and give your explicit verdict if the brief requests one. Do not assume other speakers agree. Use the signed first line below; do not edit files.
+Round {{round}}, turn {{position}}. There will be no further rounds. Give your final view, including any unresolved objection or requested verdict. If it is unchanged, state it briefly without repeating the supporting argument.
 
-{{turn_details}}
-
-## Original discussion brief
-{{topic}}
-
-## Contributions since your last turn
+## New specialist replies since your last turn
 {{history}}

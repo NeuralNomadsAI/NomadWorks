@@ -1,10 +1,4 @@
-Continue the round table. Read the contributions since your last turn. Answer questions addressed to you and explain any new issue, changed assumption or revised verdict. Do not repeat your previous reasoning.
-Use the signed first line shown below. If you have nothing new to add, put only {{pass_marker}} in the body after the signature. Passing does not withdraw an objection or imply agreement. Do not edit files.
+Round {{round}}, turn {{position}}. Address any question or new point that changes your assessment. If you have nothing to add, pass as instructed.
 
-{{turn_details}}
-
-## Original discussion brief
-{{topic}}
-
-## Contributions since your last turn
+## New specialist replies since your last turn
 {{history}}

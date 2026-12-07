@@ -96,13 +96,13 @@ Use at least two distinct, enabled, subagent-capable specialists in speaking ord
 
 Each agent uses one session across rounds. The first pass includes preceding turns; later prompts include turns since that agent last spoke. Replies remain visible in the native chats and are recorded verbatim. To pass, use `nomadworks_roundtable_nothing_further_to_add` alone in the reply body, optionally after the normal `[Agent Message] From: <speaker> To: roundtable_host` signature. After the opening round, one full round of passes ends discussion; a pass does not imply agreement. Round five always requests final views and ends the discussion.
 
-The host writes one summary to `tasks/discussions/roundtables/ROUNDTABLE-NNN.md` and reports the ID and verified path to its caller. It covers individual perspectives, questions, decisions, arguments, dissent and outstanding issues. The plugin keeps the topic, native session IDs, in-progress turn and completed transcript in `.nomadworks/runtime/roundtables/ROUNDTABLE-NNN.yaml`. Keep this checkpoint to resume an unfinished discussion.
+The host writes only the outcome: agreements, conditions, material contributions and unresolved differences. The plugin adds the ID, exact brief, participants in speaking order, round count and ending reason from the checkpoint, then saves the document to `tasks/discussions/roundtables/ROUNDTABLE-NNN.md`. The caller receives the ID and verified path. The full transcript and native session IDs stay in `.nomadworks/runtime/roundtables/ROUNDTABLE-NNN.yaml`. Keep this checkpoint to resume an unfinished discussion.
 
 ```json
 {"action":"resume","resume_id":"ROUNDTABLE-001"}
 ```
 
-Resume from the original caller using the ID from start or the failure notice. A running or completed table cannot be resumed. An interrupted host may also produce OpenCode's own cancellation notice. The host and child sessions are reused; recorded turns are not repeated. An unrecorded turn is recovered when its completed response can be identified, otherwise it can run again. If only summarization remains, no specialist is called. To revisit a completed discussion, start a new one with the earlier summary path in the brief.
+Resume from the original caller using the ID from start or the failure notice. A running or completed table cannot be resumed. An interrupted host may also produce OpenCode's own cancellation notice. The host and child sessions are reused; recorded turns are not repeated. Resume retries the first turn missing from the YAML transcript, even if its reply appeared in chat. If only summarization remains, no specialist is called. To revisit a completed discussion, start a new one with the earlier summary path in the brief.
 
 The opening, follow-up and final-turn texts are plugin-internal files in `templates/roundtable/`.
 

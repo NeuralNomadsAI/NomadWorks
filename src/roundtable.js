@@ -28,7 +28,10 @@ function history(turns) {
       round = turn.round;
       lines.push(`### Round ${round}`);
     }
-    lines.push(`#### Turn ${turn.position} — ${turn.agent}`, turn.reply);
+    // Quote every line, including blank lines and Markdown headings, so a
+    // participant's own formatting stays inside their attributed response.
+    const quoted = turn.reply.split(/\r?\n/).map(line => line ? `> ${line}` : ">").join("\n");
+    lines.push(`#### Turn ${turn.position} — ${turn.agent}`, quoted);
   }
   return lines.join("\n\n");
 }
@@ -46,16 +49,12 @@ function promptFor(record, turn) {
   const first = turn.round === 1;
   const previous = record.turns.findLastIndex(t => t.agent === turn.agent);
   const name = first ? "opening" : turn.round === limit ? "final" : "followup";
-  const details = [
-    `Round table: ${record.id}; round ${turn.round}, turn ${turn.position} of ${record.participants.length}`,
-    `Speaking order: ${record.participants.join(" → ")}`,
-    `Begin your reply: [Agent Message] From: ${turn.agent} To: ${host}`
-  ];
   const values = {
-    pass_marker: pass, topic: record.topic, turn_details: details.join("\n"),
+    pass_marker: pass, topic: record.topic, id: record.id, order: record.participants.join(" → "),
+    round: turn.round, position: turn.position, signature: `[Agent Message] From: ${turn.agent} To: ${host}`,
     history: history(record.turns.slice(previous + 1)) || "No earlier contributions. You are the first speaker."
   };
-  return `[Agent Message] From: ${host} To: ${turn.agent}\nTurn reference: ${turn.key}\n\n` +
+  return `[Agent Message] From: ${host} To: ${turn.agent}\n\n` +
     fs.readFileSync(path.join(prompts, `${name}.txt`), "utf8").replace(/\{\{(\w+)\}\}/g, (_, k) => values[k]);
 }
 
@@ -74,6 +73,10 @@ const resumeMessage = id => `${id} did not complete. To resume: nomadworks_round
 const summaryPath = id => `tasks/discussions/roundtables/${id}.md`;
 const completed = record => `${record.id} completed. Summary: ${summaryPath(record.id)}`;
 const digest = text => createHash("sha256").update(text).digest("hex");
+
+function endReason(record) {
+  return record.turns.at(-1).round === limit ? "Five-round limit reached." : "Full round of passes.";
+}
 
 // The native report wraps the ordinary assistant reply. Remove only its envelope.
 function reportText(result) {
@@ -111,7 +114,7 @@ export function roundtables(ctx, worktree, barrier, catalog) {
     for (;;) {
       const id = `ROUNDTABLE-${String(++highest).padStart(3, "0")}`;
       const record = { id, topic, participants, caller, phase: "discussion", host: null,
-        sessions: {}, turns: [], pending: null, summaryPath: summaryPath(id) };
+        sessions: {}, turns: [], summaryPath: summaryPath(id) };
       try {
         fs.writeFileSync(file(id), YAML.stringify(record), { flag: "wx" });
         return record;
@@ -189,52 +192,26 @@ export function roundtables(ctx, worktree, barrier, catalog) {
     }
   }
 
-  async function recoverReply(record, turn) {
-    const sessionID = Object.hasOwn(record.sessions, turn.agent) && record.sessions[turn.agent];
-    if (!sessionID) return null;
-    const session = await ctx.session.get({ sessionID });
-    if (session.outcome !== "succeeded") return null;
-    const messages = await ctx.session.context({ sessionID });
-    const boundary = messages.findLastIndex(m => m.type === "user" && m.text?.includes(`Turn reference: ${turn.key}\n`));
-    if (boundary < 0 || messages.slice(boundary + 1).some(m => m.type === "user")) return null;
-    const last = messages.slice(boundary + 1).findLast(m => m.type === "assistant");
-    if (!last?.time?.completed || last.error) return null;
-    return last.content.filter(p => p.type === "text").map(p => p.text).join("\n") || null;
-  }
-
   async function conduct(record, call) {
     const tool = await native();
     for (let turn = nextTurn(record); turn; turn = nextTurn(record)) {
-      let reply;
-      if (record.pending) {
-        turn = record.pending;
-        reply = await recoverReply(record, turn);
-      } else {
-        turn.key = randomUUID();
-        record.pending = turn;
-        write(record);
-      }
-      if (!reply) {
-        const sessionID = Object.hasOwn(record.sessions, turn.agent) && record.sessions[turn.agent];
-        const result = await tool.execute({ agent: turn.agent, description: `${record.id}: ${turn.agent}`,
-          prompt: promptFor(record, turn), ...(sessionID ? { sessionID } : {}) }, {
-          ...call, async progress(update) {
-            if (update.sessionID && !sessionID) {
-              record.sessions[turn.agent] = update.sessionID;
-              write(record);
-            }
-            // Participant IDs belong in the checkpoint, not in the host launch receipt.
+      const sessionID = Object.hasOwn(record.sessions, turn.agent) && record.sessions[turn.agent];
+      const result = await tool.execute({ agent: turn.agent, description: `${record.id}: ${turn.agent}`,
+        prompt: promptFor(record, turn), ...(sessionID ? { sessionID } : {}) }, {
+        ...call, async progress(update) {
+          if (update.sessionID && !sessionID) {
+            record.sessions[turn.agent] = update.sessionID;
+            write(record);
           }
-        });
-        reply = reportText(result);
-      }
-      record.turns.push({ ...turn, reply });
-      record.pending = null;
+          // Participant IDs belong in the checkpoint, not in the host launch receipt.
+        }
+      });
+      record.turns.push({ ...turn, reply: reportText(result) });
       write(record);
     }
     record.phase = "summary";
     write(record);
-    return `Summarize ${record.id}. ${record.turns.at(-1).round === limit ? "Five-round limit reached." : "Full round of passes."}\n\n## Brief\n${record.topic}\n\n${history(record.turns)}`;
+    return `Summarize the outcome only. The plugin adds the discussion details. ${endReason(record)}\n\n## Brief\n${record.topic}\n\n${history(record.turns)}`;
   }
 
   async function hostStep({ id, summary }, call) {
@@ -258,10 +235,18 @@ export function roundtables(ctx, worktree, barrier, catalog) {
       if (summary === undefined) return await conduct(record, call);
       if (record.phase !== "summary" || !summary.trim()) throw new Error("Summary is not ready.");
       fs.mkdirSync(path.dirname(target), { recursive: true });
-      record.summaryDigest = digest(summary);
+      const document = [
+        `# ${id}`, "",
+        `- **Participants (speaking order):** ${record.participants.join(", ")}`,
+        `- **Rounds:** ${record.turns.at(-1).round}`,
+        `- **Ended because:** ${endReason(record)}`, "",
+        "## Original brief", "", record.topic, "",
+        "## Outcome", "", summary
+      ].join("\n");
+      record.summaryDigest = digest(document);
       write(record);
-      atomicWrite(target, summary, true);
-      if (fs.readFileSync(target, "utf8") !== summary) throw new Error("Summary verification failed.");
+      atomicWrite(target, document, true);
+      if (fs.readFileSync(target, "utf8") !== document) throw new Error("Summary verification failed.");
       record.phase = "complete";
       write(record);
       return completed(record);

@@ -5,7 +5,8 @@ import { fileURLToPath } from "node:url";
 import YAML from "yaml";
 
 const host = "roundtable_host";
-const limit = 5;
+// Checkpoints created before round limits were recorded used five rounds.
+const roundLimit = record => record.roundLimit ?? 5;
 const pass = "nomadworks_roundtable_nothing_further_to_add";
 const idPattern = /^ROUNDTABLE-\d{3,}$/;
 const prompts = fileURLToPath(new URL("../templates/roundtable/", import.meta.url));
@@ -40,7 +41,7 @@ export function nextTurn(record) {
   const { participants, turns } = record;
   const round = Math.floor(turns.length / participants.length) + 1;
   const offset = turns.length % participants.length;
-  if (round > limit || (round > 2 && offset === 0 &&
+  if (round > roundLimit(record) || (round > 2 && offset === 0 &&
     turns.slice(-participants.length).every(t => isPass(t.reply, t.agent)))) return null;
   return { round, position: offset + 1, agent: participants[offset] };
 }
@@ -48,7 +49,7 @@ export function nextTurn(record) {
 function promptFor(record, turn) {
   const first = turn.round === 1;
   const previous = record.turns.findLastIndex(t => t.agent === turn.agent);
-  const name = first ? "opening" : turn.round === limit ? "final" : "followup";
+  const name = first ? "opening" : turn.round === roundLimit(record) ? "final" : "followup";
   const values = {
     pass_marker: pass, topic: record.topic, id: record.id, order: record.participants.join(" → "),
     round: turn.round, position: turn.position, signature: `[Agent Message] From: ${turn.agent} To: ${host}`,
@@ -75,7 +76,7 @@ const completed = record => `${record.id} completed. Summary: ${summaryPath(reco
 const digest = text => createHash("sha256").update(text).digest("hex");
 
 function endReason(record) {
-  return record.turns.at(-1).round === limit ? "Five-round limit reached." : "Full round of passes.";
+  return record.turns.at(-1).round === roundLimit(record) ? `Round limit reached (${roundLimit(record)}).` : "Full round of passes.";
 }
 
 // The native report wraps the ordinary assistant reply. Remove only its envelope.
@@ -113,7 +114,7 @@ export function roundtables(ctx, worktree, barrier, catalog) {
     }, 0n);
     for (;;) {
       const id = `ROUNDTABLE-${String(++highest).padStart(3, "0")}`;
-      const record = { id, topic, participants, caller, phase: "discussion", host: null,
+      const record = { id, topic, participants, caller, roundLimit: 6, phase: "discussion", host: null,
         sessions: {}, turns: [], summaryPath: summaryPath(id) };
       try {
         fs.writeFileSync(file(id), YAML.stringify(record), { flag: "wx" });

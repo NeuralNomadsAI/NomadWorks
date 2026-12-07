@@ -46,16 +46,16 @@ test("an opening round of passes always invites a second round", () => {
   expect(nextTurn({ participants, turns: [...turns, ...turns] })).toBeNull();
 });
 
-test("five-round limit, same native participants, incremental prompts and verified summary", async () => {
+test("six-round limit, same native participants, incremental prompts and verified summary", async () => {
   const f = fixture();
   const table = f.load();
   const id = await table.start(start, call);
   expect(id).toBe("ROUNDTABLE-001");
   expect(f.permission).toHaveBeenCalledTimes(2);
   await expect(table.hostStep({ id }, { ...hostCall, sessionID: "other" })).rejects.toThrow(/Only this/);
-  expect(await table.hostStep({ id }, hostCall)).toContain("Five-round limit reached");
+  expect(await table.hostStep({ id }, hostCall)).toContain("Round limit reached (6)");
   const turns = f.launch.mock.calls.slice(1).map(([input]) => input);
-  expect(turns).toHaveLength(10);
+  expect(turns).toHaveLength(12);
   expect(turns[0].prompt).toContain("No earlier contributions");
   expect(turns[1].prompt).toContain("#### Turn 1 — tech_lead\n\n> [Agent Message] From: tech_lead To: roundtable_host\n> Reply from tech_lead");
   for (const input of turns.slice(0, 2)) expect(input.prompt).toContain(start.topic);
@@ -67,13 +67,14 @@ test("five-round limit, same native participants, incremental prompts and verifi
   expect(turns[2].sessionID).toBe("tech_lead");
   expect(turns[2].prompt).toContain("Reply from qa_engineer");
   expect(turns[2].prompt).not.toContain("Reply from tech_lead");
-  expect(turns[8].prompt).toContain("There will be no further rounds");
+  expect(turns[8].prompt).not.toContain("There will be no further rounds");
+  expect(turns[10].prompt).toContain("There will be no further rounds");
   const summary = "# Summary\nNo consensus.";
   expect(await table.hostStep({ id, summary }, hostCall)).toContain("completed");
   const state = f.read(id);
   expect(state.phase).toBe("complete");
   expect(fs.readFileSync(path.join(f.dir, state.summaryPath), "utf8")).toBe(
-    `# ${id}\n\n- **Participants (speaking order):** tech_lead, qa_engineer\n- **Rounds:** 5\n- **Ended because:** Five-round limit reached.\n\n## Original brief\n\n${start.topic}\n\n## Outcome\n\n${summary}`);
+    `# ${id}\n\n- **Participants (speaking order):** tech_lead, qa_engineer\n- **Rounds:** 6\n- **Ended because:** Round limit reached (6).\n\n## Original brief\n\n${start.topic}\n\n## Outcome\n\n${summary}`);
   await expect(table.start({ action: "resume", resume_id: id }, call)).rejects.toThrow(/completed/);
   // Process stopped after publishing the file but before marking it complete.
   fs.writeFileSync(path.join(f.dir, `.nomadworks/runtime/roundtables/${id}.yaml`), YAML.stringify({ ...state, phase: "summary" }));

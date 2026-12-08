@@ -4,7 +4,7 @@ This document outlines the communication protocols for the project.
 
 ## Agent Communication
 - **PMA Orchestration:** PMA coordinates the program; the runner coordinates its assigned specialists. Subagents (Architect, Developer, QA, etc.) never self-initiate work; they execute delegated tasks under PMA direction.
-- **Background reports:** Return findings to the delegating parent. PMA reviews the evidence and decides closure.
+- **Completion notifications:** For tracked work, the notification tells the delegating parent when to inspect the recorded results. PMA reviews the evidence and decides closure.
 - **Clarification:** Ask the delegating parent. The runner escalates product decisions to PMA.
 - **Assignments:** Identify the work, the specialist's responsibility and the evidence expected at handoff.
 

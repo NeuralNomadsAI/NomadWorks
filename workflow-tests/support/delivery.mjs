@@ -84,6 +84,19 @@ export function checkFullTeamDelivery(w, scr, turn) {
     const accepted = activity.find(c => c.name === "nomadworks_work_coordinate_transition_task" && c.session === pma.id &&
       c.input.id === task.id && c.input.to === "done" && c.at >= Math.max(qa.at, lead.at));
     assert.ok(accepted, `${task.id}: missing acceptance after independent checks`);
+    function readAfter(write, field, session) {
+      return activity.some(c => c.session === session && c.name === "nomadworks_work_common_get" &&
+        c.input.id === write.input.id && c.at >= write.at && c.at <= accepted.at &&
+        c.input.parts?.some(p => p === field || p === "all"));
+    }
+    for (const check of [qa, lead]) {
+      assert.ok(readAfter(check, "verification", sessions.get(check.session).parentID),
+        `${check.input.id}: Runner did not read the recorded ${check.agent} findings`);
+    }
+    const handoff = activity.find(c => runnerIDs.has(c.session) && c.name === "nomadworks_work_common_add_note" &&
+      c.input.id === task.id && c.at >= Math.max(qa.at, lead.at) && c.at <= accepted.at &&
+      task.notes.some(n => n.author === "workflow_runner" && n.text === c.input.text));
+    assert.ok(handoff && readAfter(handoff, "notes", pma.id), `${task.id}: PMA did not read the runner's recorded handoff`);
     const tables = publishedTables(family, runnerIDs);
     assert.ok(tables.some(c => c.at >= approval.at && c.at <= implementation.at), `${task.id}: missing linked pre-task sync`);
     assert.ok(tables.some(c => c.at >= Math.max(qa.at, lead.at) && c.at <= accepted.at), `${task.id}: missing linked post-task sync`);

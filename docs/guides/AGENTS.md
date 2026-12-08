@@ -7,7 +7,7 @@ The collective is designed so each agent represents a professional function insi
 ## Primary orchestration agents
 
 - `product_manager`: The default primary agent. Routes work by complexity, delegates specialists, and decides when to use the Workflow Runner.
-- `workflow_runner`: Delegated orchestrator for complex implementation tasks. Handles task-readiness validation, pre-task sync, specialist delegation, post-task sync, finalization, and final reporting inside a PMA-started workflow.
+- `workflow_runner`: Delegated orchestrator for complex implementation tasks. Handles task-readiness validation, pre-task sync, specialist delegation, post-task sync, and finalization. Records its closure recommendation on the task for PMA.
 
 ## Specialist agents
 

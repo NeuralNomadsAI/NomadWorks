@@ -57,7 +57,7 @@ export function specialistBarrier(ctx, lifetime, title) {
         async function launchChild(signal, bind) {
           let announced;
           return launch({ ...input, description: title(agent, description),
-            prompt: leaf && call.agent !== "roundtable_host" ? `${prompt}\nReturn your own final report in ordinary text. Do not delegate or leave background work running.` : prompt }, {
+            prompt: leaf && call.agent !== "roundtable_host" ? `${prompt}\nDo not delegate or leave background work running.` : prompt }, {
             ...call, signal,
             async progress(update) {
               if (announced || typeof update.sessionID !== "string") return call.progress(update);

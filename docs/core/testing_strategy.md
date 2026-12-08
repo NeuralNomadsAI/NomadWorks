@@ -14,6 +14,6 @@ We adhere to a strict test pyramid strategy to ensure 100% reliability.
 - **Technical Evidence Collection:** Save logs and screenshots in `evidence/` beside the assigned record (use the path returned by the work tools). Keep the findings and evidence references in the committed implementation or verification records.
 - **Acceptance Criteria Coverage:** Evidence must map back to the task's numbered acceptance criteria so technical reviewers can confirm which requirement each artifact verifies.
 - **Regression:** A full regression suite must be run by the Developer before handing over for technical review.
-- **QA Output Contract:** QA handoffs should state the test strategy used, the results observed, the AC coverage achieved, any documentation impact, open risks, and the recommended next step.
+- **QA handoff:** Record the checks, observed results, criterion IDs and evidence on the tested items. Record open risks and next steps there for the caller to review.
 - **Investigation Outputs:** `investigation` tasks should produce findings, reproduction notes, logs when useful, and a recommended next step rather than pretending to be implementation tests.
 - **Spec Outputs:** `spec` tasks should produce SCR and documentation updates that capture the accepted change definition and its product/architecture impact.

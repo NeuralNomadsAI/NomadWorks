@@ -97,7 +97,9 @@ The caller receives a table ID immediately. A hidden host runs as its native chi
 
 Assignment records responsibility; `subagent` starts the work. When PMA launches Workflow Runner, its prompt includes a separate line such as `Task ID: SCR-046-T01`. Keep the runner session identity for follow-up. In either team mode, a root caller gets a background receipt and stays available to the user. A nested NomadWorks caller waits for the child's terminal native report. Thus the runner can launch QA and Tech Lead together after implementation, then review both findings before proceeding. Bundled specialists cannot further delegate.
 
-For a blocking follow-up, continue the caller's own idle child under its original role. An interrupted or failed specialist call can return `cancelled` or `error` while its siblings continue. There is no NomadWorks timeout on the wait. Stopping the calling tool, unloading the plugin or losing its event stream can abort pending waits and request child interruption. Waits do not survive service restarts; inspect native child reports before resuming.
+For task handoffs, the native completion is a notification. PMA or Workflow Runner checks `common_get_status` on the parent and reads the expected fields with `common_get` on the affected IDs. For example, QA can reply “Recorded” after saving `verification`; a detailed chat verdict without an entry does not count. Runner records its closure recommendation in the delegated task’s notes for PMA.
+
+For a blocking follow-up, continue the caller's own idle child under its original role. An interrupted or failed specialist call can return `cancelled` or `error` while its siblings continue. There is no NomadWorks timeout on the wait. Stopping the calling tool, unloading the plugin or losing its event stream can abort pending waits and request child interruption. Waits do not survive service restarts; inspect the execution state and existing work records before resuming.
 
 ### Worktree ownership
 

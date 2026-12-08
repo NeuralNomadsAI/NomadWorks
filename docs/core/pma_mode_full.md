@@ -22,7 +22,7 @@ You are operating in **full team mode**.
 ## Full Team Complex Workflow
 
 - Delegate the assigned work and its brief to `workflow_runner`. Record the runner identity in a work note and use the same runner for follow-ups.
-- Review its report before accepting the work. A child round is not acceptance.
+- Read the runner’s closure recommendation in the assigned task’s notes and review the underlying specialist entries before accepting the work.
 - After reviewing the final recommendation and verifying outstanding work has stopped, transition the work item to `done` or `abandoned`, then perform the final closure check in the role contracts. This sets `pma_disposition`; the next implementation launch checks that marker and the runner family.
 - PMA remains the orchestrator of the overall program of work and reviews the runner's final output before closure.
 

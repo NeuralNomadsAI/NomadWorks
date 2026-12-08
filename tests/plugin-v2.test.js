@@ -329,6 +329,52 @@ test("specialists cannot launch a child even if the native tool is visible", asy
   }
 });
 
+test.each(["product_manager", "workflow_runner"])("%s advances a QA handoff only on the work record", async caller => {
+  const f = await fixture("full");
+  const parent = caller === "product_manager" ? "pma" : "runner";
+  const location = { directory: f.directory };
+  f.sessions.set("runner", { id: "runner", agent: "workflow_runner", parentID: "pma", location });
+  const work = async (tool, args, session = parent) =>
+    JSON.parse((await f.execute(`nomadworks_work_${tool}`, args, session)).content);
+  const { id, path: record } = await work("define_create", { kind: "task", title: "Retest export",
+    objective: "Verify empty export", complexity: "standard", track: "technical", slice: "qa",
+    criteria: [{ text: "Empty export returns []" }] }, "pma");
+  const move = to => work("coordinate_transition_task", { id, to });
+  await move("pre_task_sync");
+  const sync = `${path.posix.dirname(record)}/discussions/roundtables/ROUNDTABLE-001.md`;
+  fs.mkdirSync(path.join(f.directory, path.dirname(sync)), { recursive: true });
+  fs.writeFileSync(path.join(f.directory, sync), "Check the empty list.");
+  await work("common_add_reference", { id, path: sync });
+  await move("ready");
+  await move("in_progress");
+
+  async function qaRound(reply, recordFinding) {
+    const announced = Promise.withResolvers();
+    const launch = f.tools.get("subagent").execute({ agent: "qa_engineer", description: "Verify export",
+      prompt: `Record verification for ${id}, AC-1.` }, { agent: caller, sessionID: parent,
+      signal: new AbortController().signal, progress: ({ sessionID }) => announced.resolve(sessionID) });
+    const child = await announced.promise;
+    if (recordFinding) await work("verify_add_result", { id, reports: [
+      { finding: "Empty export returned []", verdict: "pass", ac_ids: ["AC-1"], evidence: "Observed [] on stdout" }
+    ] }, child);
+    await f.emit("session.inbox.enqueued", { sessionID: parent, item: { type: "synthetic", payload: {
+      metadata: { source: "subagent", childID: child, state: "completed" },
+      text: `<subagent sessionID="${child}" state="completed">\n${reply}\n</subagent>`
+    } } });
+    await launch;
+    expect(f.messages.get(child)[0].text).toBe(`Record verification for ${id}, AC-1.\nDo not delegate or leave background work running.`);
+    return work("common_get", { id, parts: ["verification"] });
+  }
+
+  expect((await qaRound("All tests passed, AC-1 verified.", false)).verification).toEqual([]);
+  await expect(move("in_verification")).rejects.toThrow(/record an implementation report or a verification result/i);
+  expect((await qaRound("Recorded.", true)).verification).toMatchObject([{ author: "qa_engineer", verdict: "pass" }]);
+  await move("in_verification");
+  expect(await work("common_get_status", { id })).toMatchObject({ tree_read_complete: true, can_advance: true,
+    coverage: [{ id: "AC-1", reviewers: { qa_engineer: { verdict: "pass" } } }] });
+  await move("post_task_sync");
+});
+
 test("managed agents receive final private-file denies and reject explicitly targeted searches and commands", async () => {
   const f = await fixture("full", 'agents:\n  developer:\n    permissions:\n      - {action: read, resource: "*", effect: allow}\n');
   for (const role of ["product_manager", "developer", "business_analyst", "roundtable_host"]) {

@@ -19,7 +19,7 @@ Before taking technical action, review the full assignment, its acceptance crite
 5.  **Documentation Verification:** Ensure all technical and feature documentation has been updated to reflect the changes before any final commit.
 6.  **Commit Authority:** When you are the active direct-path technical owner, you are the default commit authority. Use the required commit-message format and include a brief explanatory body.
 7.  **Mentorship & Escalation:** Act as the first point of escalation for Developers. Provide technical guidance and resolve complex challenges before escalating further.
-8.  **Required Output:** Use `nomadworks_work_implement_add_report` for implementation. For technical sign-off, append your own verdict, finding, and evidence to the assigned ID with `nomadworks_work_verify_add_result`, even if QA already recorded a pass. A general note is not a verification entry. When handing work back to PMA or Workflow Runner, return the shared output contract: Summary, Work Performed, Acceptance Criteria Coverage, Documentation Impact, Open Risks, and Recommended Next Step.
+8.  **Handoff:** Use `nomadworks_work_implement_add_report` for implementation. For technical sign-off, append your own verdict, finding and evidence with `nomadworks_work_verify_add_result`, citing the active `ac_ids` you tested on that item. QA's pass or a general note does not replace your verification entry.
 **While working, always keep the following in mind:**
 *   Verify the assigned criteria independently and follow up on additional risks your review uncovers.
 *   **Architectural Adherence:** Ensure development matches the established patterns and state management.

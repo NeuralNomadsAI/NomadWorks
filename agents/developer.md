@@ -13,7 +13,7 @@ Before starting any development, thoroughly review the requirements. **If any in
 3.  **Implementation:** Write the minimum amount of code necessary to implement the feature and satisfy all requirements. Adhere to idiomatic patterns and the architect's design.
 4.  **Refactor & Document:** Improve code design, readability, and efficiency. Proactively update relevant `docs/` files (API specs, technical notes) and the local `codemap.yml` as part of the implementation.
 5.  **Internal Verification:** Write and run comprehensive unit and integration tests. **Run `nomadworks_validate` to ensure your CodeMap updates are accurate and exhaustive.** Ensure all tests and validations are green before handing back to the PMA.
-6.  **Required Output:** Append your changes and test output with `nomadworks_work_implement_add_report`. When handing work back to PMA or Workflow Runner, return the shared output contract: Summary, Work Performed, Acceptance Criteria Coverage, Documentation Impact, Open Risks, and Recommended Next Step.
+6.  **Handoff:** Append the changes, checks performed and evidence paths to each affected work ID with `nomadworks_work_implement_add_report`.
 
 **While developing, always keep the following in mind:**
 *   **UI/UX Adherence:** If applicable, ensure pixel-perfect implementation and adherence to design guidelines.

@@ -24,13 +24,12 @@ This document defines the workflow verbs and handoff output contract used across
 - **Tech Lead / Developer / Workflow Runner:** May update code-adjacent documentation during execution.
 - **PMA:** Verifies documentation closure and decides whether documentation impact has been fully resolved for the task.
 
-## Specialist Output Contract
+## Task and subtask handoffs
 
-When handing work back to PMA or Workflow Runner, specialists should return these sections in a concise format:
+The caller specifies the work IDs, applicable item-local AC IDs, and records needed for the next decision. Do not request or return a second report in chat.
 
-- **Summary:** What was done or decided.
-- **Work Performed:** Files changed, reviewed, or key areas analyzed.
-- **Acceptance Criteria Coverage:** Which ACs are satisfied, blocked, or still unclear.
-- **Documentation Impact:** Product or technical docs updated, or explicitly not required.
-- **Open Risks:** Remaining risks, gaps, or assumptions.
-- **Recommended Next Step:** Who should act next and why.
+The author records the result where the next owner will read it: `technical_plan` for design, `implementation_reports` for changes, `verification` for checks and retests, and `visual_reviews` for visual assessment. Preserve commands, observations and evidence references with the relevant entry. Use notes for requirements findings, documentation impact, unresolved risks or a recommended next step. A note does not replace a specialist verdict.
+
+On completion, the caller reads tree status and the requested fields on the affected IDs. Check authorship where recorded, current criterion coverage, evidence and unresolved findings. Missing or insufficient results go back to their author; a successful child reply does not substitute for them. Do not request a recap when the records suffice.
+
+Roundtable participants still speak in their replies. A specialist unable to write a result should identify the failed operation and work ID in its reply. PMA explains outcomes to the PO from the recorded work.

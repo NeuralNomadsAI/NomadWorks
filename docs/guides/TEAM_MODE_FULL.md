@@ -29,7 +29,7 @@ User request
   -> For complex work, PMA launches Workflow Runner with native subagent
   -> Architect decomposes structural work into slices when needed
   -> Developer / QA / UI-UX contribute by specialty
-  -> Workflow Runner or PMA returns evidence and completion state
+  -> PMA reviews recorded specialist results and any runner recommendation
   -> PMA checks documentation closure
   -> Commit and record closure
 ```
@@ -37,7 +37,7 @@ User request
 ## Full Team Responsibilities
 
 - **PMA:** orchestration, routing, final closure
-- **Workflow Runner:** native specialist delegation and evidence-backed reports to PMA
+- **Workflow Runner:** native specialist delegation and a closure recommendation recorded on the delegated task
 - **BA:** product truth and acceptance criteria
 - **Technical Architect:** architecture and decomposition
 - **Tech Lead:** technical leadership and behavioral verification

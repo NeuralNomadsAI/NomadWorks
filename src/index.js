@@ -1259,6 +1259,16 @@ async function setupNomadWorks(ctx) {
   }, pluginHelp);
   const tools = { ...workTools, ...pluginTools };
 
+  // Code Mode snapshots permissions before the session context hook runs.
+  // Deny the entire action, including when a broader repo rule allowed it.
+  function outsideRole(agent, name) {
+    if (isWorkTool(name)) return !canUseWorkTool(agent, name);
+    if (name === "nomadworks_roundtable") return !["product_manager", "workflow_runner"].includes(agent);
+    if (name === "nomadworks_roundtable_host") return agent !== "roundtable_host";
+    return false;
+  }
+  const denyTool = action => ({ action, resource: "*", effect: "deny" });
+
   function compileAgents() {
       const nomadworksActive = repoCfg && repoCfg.enabled === true;
 
@@ -1324,7 +1334,7 @@ async function setupNomadWorks(ctx) {
         for (const name of agentOverride.tools_add || []) agentTools[name] = true;
         for (const name of agentOverride.tools_remove || []) delete agentTools[name];
         const permissions = [
-          { action: "nomadworks_work_*", resource: "*", effect: "deny" },
+          denyTool("nomadworks_*"),
           ...Object.entries(agentTools).map(([name, enabled]) => ({
             action: permissionAction(name), resource: "*", effect: enabled ? "allow" : "deny"
           })),
@@ -1339,7 +1349,7 @@ async function setupNomadWorks(ctx) {
           hidden: settings.hidden === true,
           color: settings.color,
           steps: settings.steps ?? settings.maxSteps,
-          permissions: [...permissions, ...privateFileRules]
+          permissions: [...permissions, ...Object.keys(tools).filter(name => outsideRole(id, name)).map(denyTool), ...privateFileRules]
         };
 
         ourAgents[id] = agentConfig;
@@ -1366,9 +1376,15 @@ ${YAML.stringify(dumpConfig).trim()}
     if (legacy.length) console.warn(`[NomadWorks] Draining legacy workflows before new managed launches: ${legacy.join(", ")}`);
   }
   await ctx.agent.transform(editor => {
-    if (repoCfg.features?.keep_builtin_agents !== true) {
-      for (const agent of editor.list()) {
-        if (!agent.hidden && !Object.hasOwn(agentSnapshot, agent.id)) editor.remove(agent.id);
+    for (const agent of editor.list()) {
+      if (Object.hasOwn(agentSnapshot, agent.id)) continue;
+      if (!agent.hidden && repoCfg.features?.keep_builtin_agents !== true) {
+        editor.remove(agent.id);
+      } else {
+        // Only restrict our tools. Do not grant common tools over an existing
+        // deny (for example on a hidden host-provided agent).
+        const denied = Object.keys(tools).filter(name => !isWorkTool(name) || outsideRole(agent.id, name));
+        editor.update(agent.id, current => { current.permissions.push(...denied.map(denyTool)); });
       }
     }
     for (const [id, config] of Object.entries(agentSnapshot)) {
@@ -1380,10 +1396,8 @@ ${YAML.stringify(dumpConfig).trim()}
   });
   await ctx.session.hook("context", event => {
     for (const name of Object.keys(event.tools)) {
-      if (isWorkTool(name) && (repoCfg.enabled !== true || !canUseWorkTool(event.agent, name))) delete event.tools[name];
+      if (outsideRole(event.agent, name) || (isWorkTool(name) && repoCfg.enabled !== true)) delete event.tools[name];
     }
-    if (event.agent !== "roundtable_host") delete event.tools.nomadworks_roundtable_host;
-    if (!["product_manager", "workflow_runner"].includes(event.agent)) delete event.tools.nomadworks_roundtable;
     if (repoCfg.enabled && agentSnapshot[event.agent] && event.tools.subagent) {
       const audience = specialistRoles.includes(event.agent) ? "specialist" : "coordinator";
       event.tools.subagent.description += `\n${delegationHelp[audience]}`;

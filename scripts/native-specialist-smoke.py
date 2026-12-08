@@ -46,7 +46,15 @@ class Model(http.server.BaseHTTPRequestHandler):
             assert any(name.endswith("subagent") for name in names), names
             assert not any(name.endswith("nomadworks_run_specialist") for name in names), names
         calls = []
-        if self.server.roundtable:
+        if self.server.catalog:
+            # Capture the actual request, not the plugin's pre-snapshot registry.
+            actor = next((a for a in ("build", "developer", "product_manager") if
+                          any(m["role"] == "user" and f"CATALOG:{a}!" in str(m["content"]) for m in msgs)), None)
+            if actor and "execute" in names:
+                self.server.direct[actor] = {n for n in names if n.startswith("nomadworks_")}
+                if not any(m["role"] == "tool" for m in msgs):
+                    calls = [("execute", {"code": 'return search({query:"nomadworks",limit:100}).items.map(x=>x.path).filter(p=>p.startsWith("tools.nomadworks_"))'})]
+        elif self.server.roundtable:
             table_id = "ROUNDTABLE-001"
             if role == "pma" and n == 1:
                 calls = [("nomadworks_roundtable", {"action": "start", "topic": "Review the export label.", "participants": ["tech_lead", "qa_engineer"]})]
@@ -127,6 +135,31 @@ def eventually(fn, description):
     raise AssertionError(f"Timed out waiting for {description}; model calls: {attempts}")
 
 
+def check_catalog(project, api, model):
+    common = {"work_common_" + suffix for suffix in ("list", "get", "get_status", "add_note", "add_reference")}
+    expected = {
+        "build": common,
+        "developer": common | {"work_implement_add_report", "validate"},
+        "product_manager": common | {"init", "validate", "roundtable", "start_discussion", "stop_discussion",
+                                     "work_define_create", "work_define_set_criteria", "work_define_update_routing",
+                                     "work_define_update_brief", "work_coordinate_assign", "work_coordinate_transition_task",
+                                     "work_coordinate_set_execution_plan", "work_decision_record", "work_scr_transition"}
+    }
+    for agent, suffixes in expected.items():
+        sid = api("session", {"agent": agent, "location": {"directory": str(project)}})["data"]["id"]
+        api(f"session/{sid}/prompt", {"text": f"CATALOG:{agent}! List the available NomadWorks tools."})
+        def result():
+            return next((p["state"] for m in api(f"session/{sid}/message?type=assistant")["data"]
+                         for p in m["content"] if p["type"] == "tool" and p["name"] == "execute"
+                         and p["state"]["status"] in ("completed", "error")), None)
+        state = eventually(result, f"{agent} Code Mode search")
+        assert state["status"] == "completed", state
+        paths = json.loads(next(part["text"] for part in state["content"] if part["type"] == "text"))
+        visible = model.direct[agent] | {p.removeprefix("tools.") for p in paths}
+        assert visible == {"nomadworks_" + s for s in suffixes}, (agent, sorted(visible), sorted(suffixes))
+        print(f"PASS: {agent} sees exactly {len(visible)} NomadWorks tools.")
+
+
 def run(tmp, model):
     project = tmp / "project"
     model.project = project
@@ -135,7 +168,7 @@ def run(tmp, model):
     for agent, label in [("product_manager", "pma"), ("workflow_runner", "runner"), ("tech_lead", "lead"), ("business_analyst", "ba"), ("developer", "dev"), ("qa_engineer", "qa"), ("roundtable_host", "host")]:
         (additions / f"{agent}.md").write_text("SMOKE_ROLE_" + label)
     (project / ".nomadworks/nomadworks.yaml").write_text(
-        "enabled: true\nteam_mode: full\n")
+        "enabled: true\nteam_mode: full\n" + ("features:\n  keep_builtin_agents: true\n" if model.catalog else ""))
     (project / "opencode.json").write_text(json.dumps({
         "plugins": [os.getenv("NOMADWORKS_SMOKE_PACKAGE", str(ROOT))], "model": "fixture/tester", "experimental": {"subagent_depth": 1},
         "compaction": {"auto": False}, "providers": {"fixture": {"name": "Fixture",
@@ -163,6 +196,9 @@ def run(tmp, model):
 
     try:
         eventually(lambda: api("info"), "service startup")
+        if model.catalog:
+            check_catalog(project, api, model)
+            return
         pma = api("session", {"agent": "product_manager", "location": {"directory": str(project)}})["data"]["id"]
         context = lambda: api(f"session/{pma}/context")["data"]
         synthetic = lambda sid: [m["text"] for m in api(f"session/{sid}/context")["data"] if m["type"] == "synthetic"]
@@ -287,12 +323,15 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--interrupt-qa", action="store_true", help="Interrupt QA while the second specialist is running.")
     parser.add_argument("--roundtable", action="store_true", help="Exercise the standalone native round table instead.")
+    parser.add_argument("--catalog", action="store_true", help="Check real Code Mode discovery for retained and managed agents.")
     parser.add_argument("--interrupt-host", action="store_true", help="Interrupt the round-table host, then resume the discussion.")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="nomadworks-native-") as directory:
         with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Model) as model:
             model.interrupt_qa = args.interrupt_qa
             model.roundtable = args.roundtable
+            model.catalog = args.catalog
+            model.direct = {}
             model.interrupt_host = args.interrupt_host
             threading.Thread(target=model.serve_forever, daemon=True).start()
             try:

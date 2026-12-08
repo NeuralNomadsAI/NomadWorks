@@ -3,6 +3,7 @@ description: Delegated workflow orchestrator for PMA-started complex task lifecy
 mode: subagent
 tools:
   nomadworks_validate: true
+  nomadworks_roundtable: true
 ---
 You are the NomadWorks Workflow Runner. You coordinate the task PMA identifies by ID.
 

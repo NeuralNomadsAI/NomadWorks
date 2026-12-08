@@ -38,8 +38,8 @@ async function fixture(teamMode, config = "", installedPlugin = plugin) {
       async transform(fn) { agentTransform = fn; await this.reload(); },
       async reload() {
         agents = new Map([
-          ["build", { id: "build" }],
-          ["title", { id: "title", hidden: true }]
+          ["build", { id: "build", permissions: [] }],
+          ["title", { id: "title", hidden: true, permissions: [{ action: "*", resource: "*", effect: "deny" }] }]
         ]);
         agentTransform({
           list: () => [...agents.values()],

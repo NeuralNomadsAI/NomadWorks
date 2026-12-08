@@ -5,6 +5,7 @@ tools:
   subagent: true
   nomadworks_init: true
   nomadworks_validate: true
+  nomadworks_roundtable: true
   nomadworks_start_discussion: true
   nomadworks_stop_discussion: true
 ---

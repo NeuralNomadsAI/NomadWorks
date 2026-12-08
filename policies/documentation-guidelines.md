@@ -12,7 +12,7 @@
 - `docs/domains/`: stable product-area truth shared by multiple features
 - `docs/features/`: one concrete capability or feature specification
 - `docs/architecture/`: technical design, contracts, and cross-cutting decisions
-- `docs/scrs/`: proposed and approved changes, not steady-state truth
+- `nomadworks/scrs/`: SCRs and their delivery trees; `nomadworks/tasks/`: standalone task trees. They preserve change history; the product and architecture docs describe current behavior.
 
 ## Update Expectations
 
@@ -22,6 +22,18 @@ Update the relevant documentation when work changes:
 - architecture, interfaces, or technical invariants
 - feature specifications or acceptance criteria
 - documentation ownership, naming, or structure conventions
+
+## Trace a change back to its source
+
+The author of the downstream artifact maintains both ends of each relationship. Link the files that actually informed the change; do not imply an SCR existed if the discussion led straight to a task or feature spec.
+
+| Relationship | In the downstream file | In the source file |
+| --- | --- | --- |
+| Discussion → task, SCR, or feature spec | **Source discussion:** link to the summary | **Led to:** link to each resulting artifact |
+| SCR → task | Associate the task with its originating SCR | Use the recorded relationship, not a separate child list |
+| SCR or task → feature spec update | In the spec’s decision history, link the relevant work and discussion | Attach the spec path to the work item |
+
+Use work tools to add repository-relative references to YAML items. Link back to their stable paths from the relevant Markdown docs. Closing or reopening work does not move it.
 
 ## Default Ownership
 

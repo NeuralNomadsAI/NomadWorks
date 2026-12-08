@@ -10,7 +10,7 @@ This document defines the principles and workflow for the UI/UX Designer agent.
 
 ## Workflow
 - **Pre-Sync:** Define the screen components, interactions, and layout for any task involving UI changes.
-- **Visual Review:** After implementation, review actual screenshots (saved in `evidences/[feature_task_name]/`) to verify design compliance.
+- **Visual Review:** Review actual screenshots in the assigned item's `evidence/` directory to verify design compliance.
 - **Judgment:** Use the "Visual Quality Checklist" below to determine if the result is 'Good', 'Needs Fix Now', or 'Future Enhancement'.
 - **No Code Review:** The UI/UX designer focuses purely on the visual and interactive outcome, not the implementation details.
 

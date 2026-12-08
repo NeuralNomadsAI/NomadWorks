@@ -1,0 +1,4 @@
+Round {{round}}, turn {{position}}. Address any question or new point that changes your assessment. If you have nothing to add, pass as instructed.
+
+## New specialist replies since your last turn
+{{history}}

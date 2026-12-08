@@ -1,0 +1,4 @@
+Round {{round}}, turn {{position}}. There will be no further rounds. Give your final view, including any unresolved objection or requested verdict. If it is unchanged, state it briefly without repeating the supporting argument.
+
+## New specialist replies since your last turn
+{{history}}

@@ -10,7 +10,7 @@ NomadWorks uses three task complexity levels and three work tracks.
 
 ## Track
 
-- `implementation`: Delivery work that changes code, tests, config, or linked docs.
+- `technical`: Build, change or verify. The same technical task can include test authoring and a retest. Use `investigation` instead when discovery, rather than a defined change or check, is the objective.
 - `investigation`: Discovery and debugging work intended to produce findings.
 - `spec`: SCR and specification work.
 
@@ -32,9 +32,8 @@ NomadWorks uses three task complexity levels and three work tracks.
 
 ## SCR Requirement Rules
 
-- `tiny` + `implementation` + non-behavioral change: SCR optional, `scr: null` allowed
-- `standard` + `implementation`: SCR required
-- `complex` + `implementation`: SCR required
+- Define work delivering a proposed product change under its SCR. Technical work bound to an SCR requires approval before readiness.
+- A retest of shipped behavior, including adding missing coverage, can be a standalone technical task. Reference the original delivery for context if needed. Complexity alone does not make it a change proposal.
 - `spec`: SCR required by definition
 - `investigation`: SCR optional unless the work is already formalizing a proposed change
 
@@ -50,58 +49,18 @@ See also:
 
 ## Current parallelism rule
 
-- One shared-worktree implementation task may run at a time.
+- Managed technical runners reserve the worktree before launch, including standalone retests: QA may need to edit tests. Coordinate direct-path edits with the active owner as well.
 - Investigation and spec tasks may run in parallel when they avoid conflicting edits.
 
-## Task metadata
+## YAML work lifecycle
 
-Task files use lightweight frontmatter to record only durable workflow fields. Use `scr: null` only for `tiny` work that does not change product behavior or shared specifications.
+Use the [work tools](TOOLS.md#yaml-work-tools) throughout the lifecycle. SCRs, tasks and subtasks have permanent IDs; acceptance criteria have stable item-local IDs and revisions. Associate each sync with its work item and review current coverage and outstanding findings before handoff.
 
-```yaml
----
-id: TASK-001
-complexity: standard
-track: implementation
-slice: logic
-status: todo
-scr: SCR-001
-parent: null
-assigned_to: product_manager
-handoff_from: null
----
-```
-
-When PMA, BA, or Tech Lead need to hand workflow-relevant discussion context to one another, use a normal task file with:
-
-- `assigned_to` set to the next responsible agent
-- `handoff_from` set to the agent creating the handoff
-- a detailed `Discussion Record` section in the task body
-
-Track these task files under `Active Discussions` in `tasks/current.md` until they resolve into execution, SCR work, clarification, or closure.
-
-## Reopen And Resume
-
-- If a task was thought to be done but later needs discrepancies fixed or minor same-scope changes, reopen the same task instead of creating a new one.
-- Move it back into `Active` in `tasks/current.md`.
-- Keep the same task file ID and record the reason in `Reopen History`.
-- Reuse the same Task tool `task_id` for delegated task work when possible.
-- If the task used `workflow_runner`, reuse both the same Task tool `task_id` and the same Workflow Runner `session_id` when possible.
-
-## Evidence By Track
-
-- `implementation`: produce the normal evidence packet, including logs, screenshots when relevant, and AC coverage.
-- `investigation`: produce findings, reproduction notes, logs when useful, and a recommended next step.
-- `spec`: produce SCR and documentation updates that capture the accepted change definition and product/architecture impact.
-
-SCR files use similarly lightweight frontmatter:
-
-```yaml
----
-id: SCR-001
-status: proposed
-tasks: []
----
-```
+- **SCR:** `proposed → review → approved → implemented`. Review may return to proposed; an approved proposal can return to review. PO approval is a human decision; include its source in the transition reason.
+- **Task or subtask:** `todo → pre_task_sync → ready → in_progress → in_verification → post_task_sync → awaiting_acceptance → done`. Enter each sync when its table starts. Link every completed table to the item it informed; a roundtable need not have a work item at all.
+- **Correction:** verification or post-task review can return to implementation. Post-task review or PMA acceptance review can return work to verification. Preserve earlier findings and append retests.
+- **Blocked:** any nonterminal task may block or be abandoned. Blocking saves the prior state; resume to that state. Record the impediment and next owner in the reason. A repeated transition to the current state is a no-op.
+- **Close or reopen:** Runner recommends acceptance. Only PMA should mark `done` or `abandoned`; the transition writes its disposition and history. Reopen the same ID to `todo`, `pre_task_sync`, `in_progress`, or `in_verification` as appropriate, with a reason. Reopening clears the old disposition. PMA commits remaining closure records before reporting closure.
 
 ## Documentation lookup
 
@@ -111,6 +70,6 @@ When deciding where documentation belongs:
 - use `docs/domains/` for stable product areas that contain multiple features
 - use `docs/features/` for one concrete capability
 - use `docs/architecture/` for technical design and cross-cutting engineering decisions
-- use `docs/scrs/` for proposed and approved changes, not steady-state truth
+- use `nomadworks/scrs/` for SCR history and its delivery tree; each record stays at the same path after delivery
 
 See `docs/core/documentation_structure.md` for the canonical rules.

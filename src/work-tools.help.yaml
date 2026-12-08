@@ -1,0 +1,144 @@
+nomadworks_work_common_list:
+  description: Find work in the current checkout before creating or resuming it. Returns summaries in ID order and a next_cursor if more matches remain.
+  parameters:
+    kind: Limit results to one record kind.
+    status: Match the current lifecycle stage.
+    parent_id: List direct children of this SCR or task.
+    assigned_to: Match the recorded owner.
+    complexity: Match the task's process weight.
+    track: Match the type of work.
+    slice: Match the primary work surface.
+    query: Case-insensitive substring of the ID or title.
+    limit: Maximum summaries per page; defaults to 20.
+    cursor: Use the preceding page's next_cursor with the same filters.
+
+nomadworks_work_common_get:
+  description: Read the stored work record before acting on it. Returns a summary by default.
+  parameters:
+    id: &id Exact work ID in this checkout, not a title or path.
+    parts: Select named fields, coverage for current per-reviewer AC verdicts, or all for the full stored record.
+
+nomadworks_work_common_get_status:
+  description: Review this item and all descendants before handoff or acceptance. Each node shows its own stage, next action, blockers, AC coverage, findings and review evidence. Check tree_read_complete and read_errors before relying on the tree; can_advance applies only to its node.
+  parameters:
+    id: *id
+
+nomadworks_work_define_create:
+  description: Create a new SCR, task or separately scoped subtask. Returns the allocated ID, permanent path, routing and criteria. Reuse an existing ID for revisions. Only PMA or BA may create SCRs.
+  parameters:
+    kind: Create a proposal (SCR), delivery or investigation task, or slice of an existing task.
+    title: Short name of the work.
+    parent_id: Local task for a subtask; local SCR for spec or product-change delivery. Bound technical work needs SCR approval. Omit for an SCR or standalone work such as retesting shipped behavior.
+    complexity: Process weight. Required for tasks; subtasks default to the parent's value. Omit for SCRs.
+    track: Use technical to build, change or verify; spec to define a change; investigation to explore. Required for tasks; inherited by subtasks if omitted. Omit for SCRs.
+    slice: Primary work surface. Required for tasks and subtasks; omit for SCRs.
+    objective: Outcome the work should achieve.
+    criteria: Initial ordered acceptance criteria; each receives an item-local ID.
+    criteria[].text: &criterion Observable outcome that can be verified independently.
+
+nomadworks_work_define_update_brief:
+  description: Revise an existing brief without changing its ID or lifecycle. Supply at least one changed field; returns the updated summary.
+  parameters:
+    id: *id
+    title: Replacement title.
+    objective: Replacement statement of the intended outcome.
+    scope: Replacement boundaries and exclusions.
+
+nomadworks_work_define_update_routing:
+  description: Reclassify a task or subtask when its scope changes. Supply at least one routing field; omitted fields are preserved. Returns the updated summary.
+  parameters:
+    id: *id
+    complexity: Revised process weight.
+    track: Revised type of work.
+    slice: Revised primary work surface.
+
+nomadworks_work_define_set_criteria:
+  description: Replace the ordered active acceptance criteria and return their IDs and revisions. Reordering preserves verification; changing wording requires rechecking. Omitted existing criteria retire permanently.
+  parameters:
+    id: *id
+    criteria: Complete desired active list, not just the changes. An empty list retires all criteria.
+    criteria[].id: Keep the active ID when editing or reordering. Omit to allocate a new ID.
+    criteria[].text: *criterion
+
+nomadworks_work_design_set_technical_plan:
+  description: Record the agreed design before implementation. Replaces the technical plan and returns the work summary.
+  parameters:
+    id: *id
+    text: Complete design, including affected areas, interfaces and constraints.
+
+nomadworks_work_coordinate_set_execution_plan:
+  description: Record how the team will carry out the work. Replaces the execution plan and returns the work summary.
+  parameters:
+    id: *id
+    text: Complete sequence of assignments, dependencies and checks.
+
+nomadworks_work_coordinate_assign:
+  description: Record the next owner at a handoff and return the updated summary. Assignment does not launch an agent or advance the stage.
+  parameters:
+    id: *id
+    assigned_to: Agent or owner responsible for the next action.
+    reason: Handoff context to append as an attributed note.
+
+nomadworks_work_common_add_note:
+  description: Append attributed context or handoff reasoning and return the work summary. Use a specialist result tool for formal evidence or sign-off.
+  parameters:
+    id: *id
+    text: Context future owners need to understand the work.
+
+nomadworks_work_common_add_reference:
+  description: Record a path to evidence, a discussion summary or a related artifact and return the work summary. Duplicate paths are ignored. The target is not checked; inspect it before relying on it as evidence.
+  parameters:
+    id: *id
+    path: Path relative to the repository root, without escaping the checkout.
+    label: Short explanation of the artifact's relevance.
+
+nomadworks_work_implement_add_report:
+  description: Submit the changes you authored on one work item, including tests written by QA. Saves all entries together and returns the work summary and report_count. A report permits handoff to review, not acceptance.
+  parameters:
+    id: *id
+    reports: One or more implementation entries from this pass, in order.
+    reports[].summary: Changes delivered and checks performed.
+    reports[].evidence: &evidence Observed result or repository-relative path to a log or screenshot in evidence/ beside this work record. Raw attachments are Git-ignored.
+
+nomadworks_work_verify_add_result:
+  description: Submit one reviewer's findings for one work item in a single call. All entries are saved or none are. Returns the work summary, report_count and finding_ids in submission order.
+  parameters:
+    id: *id
+    reports: One or more findings from this pass. Use separate entries for different verdicts or evidence.
+    reports[].finding: What was tested and what happened.
+    reports[].verdict: Verdict against the cited task criteria (or exploratory check). A reporting criterion can pass when a product defect is reproduced; a criterion requiring correct behavior cannot.
+    reports[].observed_verdict: Optional product/test outcome, separate from fulfilling the task. For a completed report-only retest, record fail here if the tested behavior failed, and include the actual evidence.
+    reports[].evidence: *evidence
+    reports[].ac_ids: Active criteria sharing this verdict and evidence. Omit for an exploratory check or to inherit the prior finding's still-active criteria on retest.
+    reports[].retest_of: Latest finding ID in the chain being retested. The reviewer role must match. Cover all its still-active criteria; an unrelated pass does not resolve it.
+
+nomadworks_work_visual_add_review:
+  description: Submit visual assessments for one work item together after inspecting the evidence. Returns the work summary and report_count. PMA must review needs_fix_now findings; they do not automatically block transitions.
+  parameters:
+    id: *id
+    reports: One or more visual reviews from this pass, in order; an invalid entry rejects the entire submission.
+    reports[].finding: Visible behavior, design issue or improvement observed.
+    reports[].verdict: Whether the result is acceptable, needs a fix now or is a future enhancement.
+    reports[].evidence: Screenshot or other visual artifact supporting this finding.
+
+nomadworks_work_decision_record:
+  description: Preserve a decision and its rationale for later review. Returns the work summary. Recording a decision does not grant approval or change status.
+  parameters:
+    id: *id
+    decision: Choice that was made.
+    reason: Why this choice was made.
+    decided_by: Actual decision-maker, who may differ from the agent recording it.
+
+nomadworks_work_coordinate_transition_task:
+  description: Advance, correct, block, resume or close one task or subtask and return its summary. Before advancing, use nomadworks_work_common_get_status to preview the same checks. Children do not change. Only PMA can accept, abandon or reopen.
+  parameters:
+    id: *id
+    to: Destination stage. Resume blocked work at its saved stage; repeating the current stage is a no-op.
+    reason: Explain the decision, especially the impediment and next owner when blocking, or the discrepancy when reopening.
+
+nomadworks_work_scr_transition:
+  description: Move an SCR through proposal, review, approval and implementation. Returns its resulting summary. Workflow Runner may only mark an approved SCR implemented.
+  parameters:
+    id: Exact SCR ID in this checkout.
+    to: Destination proposal stage.
+    reason: Required nonblank explanation citing the PO's approval when approving; otherwise optional transition context.

@@ -27,7 +27,7 @@ User request
   -> Tech Lead executes technical work
   -> Tech Lead performs verification and review as separate task phases
   -> PMA checks evidence and documentation closure
-  -> Commit and archive
+  -> Commit and record closure
 ```
 
 ## Mini Team Responsibilities

@@ -2,6 +2,9 @@ import fs from "node:fs";
 import path from "node:path";
 import YAML from "yaml";
 import ignore from "ignore";
+import { localIds } from "./work-layout.js";
+import { readWork } from "./work-artifacts.js";
+import { kinds } from "./work-schema.js";
 
 export async function nomadworks_validate_logic(worktree) {
   const rootCodemapPath = path.join(worktree, "codemap.yml");
@@ -86,7 +89,7 @@ export async function nomadworks_validate_logic(worktree) {
 
     // Shadow File Check: Ensure all source files in this directory are indexed (Module scope only)
     const relDir = path.relative(worktree, dir);
-    const operationalFolders = ["tasks", "evidences", "docs", "templates", "dist"];
+    const operationalFolders = ["nomadworks", "docs", "templates", "dist"];
     const isOperational = operationalFolders.some(f => relDir === f || relDir.startsWith(f + "/"));
 
     if (map.scope === "module" && !isOperational) {
@@ -119,27 +122,24 @@ export async function nomadworks_validate_logic(worktree) {
 
   const walk = (dir) => {
     const relDir = path.relative(worktree, dir);
-    if (relDir && ig.ignores(relDir)) return;
+    if (relDir && ig.ignores(`${relDir}/`)) return;
     if (isHiddenTree(relDir)) return;
 
     const hasCodemap = fs.existsSync(path.join(dir, "codemap.yml"));
     const items = fs.readdirSync(dir, { withFileTypes: true });
 
-    // Check for placeholders in any .md file (except in tasks/done)
-    if (!relDir.startsWith("tasks/done")) {
-      for (const item of items) {
-        if (item.isFile() && item.name.endsWith(".md")) {
-          const content = fs.readFileSync(path.join(dir, item.name), "utf8");
-          if (content.includes("[To be defined]") || content.includes("[Insert ")) {
-            const relFilePath = path.join(relDir, item.name);
-            errors.push(`Documentation Placeholder found: '${relFilePath}' still contains [To be defined] or [Insert ...] placeholders.`);
-          }
+    for (const item of items) {
+      if (item.isFile() && item.name.endsWith(".md")) {
+        const content = fs.readFileSync(path.join(dir, item.name), "utf8");
+        if (content.includes("[To be defined]") || content.includes("[Insert ")) {
+          const relFilePath = path.join(relDir, item.name);
+          errors.push(`Documentation Placeholder found: '${relFilePath}' still contains [To be defined] or [Insert ...] placeholders.`);
         }
       }
     }
 
     // Exclusion list for mandatory codemaps (operational folders)
-    const operationalFolders = ["tasks", "evidences", "docs", "templates", "dist"];
+    const operationalFolders = ["nomadworks", "docs", "templates", "dist"];
     const isOperational = operationalFolders.some(f => relDir === f || relDir.startsWith(f + "/"));
 
     if (relDir !== "" && !hasCodemap && isSourceDir(dir) && !isOperational) {
@@ -154,6 +154,13 @@ export async function nomadworks_validate_logic(worktree) {
   };
 
   walk(worktree);
+  for (const kind of kinds) {
+    try {
+      for (const id of localIds(worktree, kind)) {
+        try { readWork(worktree, id); } catch (error) { errors.push(error.message); }
+      }
+    } catch (error) { errors.push(error.message); }
+  }
 
   return {
     ok: errors.length === 0,

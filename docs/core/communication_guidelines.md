@@ -3,14 +3,14 @@
 This document outlines the communication protocols for the project.
 
 ## Agent Communication
-- **PMA Orchestration:** The Product Manager Agent (PMA) is the sole orchestrator. Subagents (Architect, Developer, QA, etc.) never self-initiate work; they execute delegated tasks under PMA direction.
-- **Synchronous Only:** All inter-agent communication is synchronous and directed by the PMA.
-- **Clarification:** Agents must direct all questions to the PMA, who will then query the relevant agent.
+- **PMA Orchestration:** PMA coordinates the program; the runner coordinates its assigned specialists. Subagents (Architect, Developer, QA, etc.) never self-initiate work; they execute delegated tasks under PMA direction.
+- **Completion notifications:** For tracked work, the notification tells the delegating parent when to inspect the recorded results. PMA reviews the evidence and decides closure.
+- **Clarification:** Ask the delegating parent. The runner escalates product decisions to PMA.
+- **Assignments:** Identify the work, the specialist's responsibility and the evidence expected at handoff.
 
-## Task Lifecycle & Folders
-- **Root Directory:** `tasks/`
-- **Folders:** `todo/`, `blocked/`, `done/`.
-- **Handoffs:** PMA reviews output -> Updates task file -> Assigns next agent.
+## Task Lifecycle
+- Coordinate by work ID and keep the owner current across handoffs.
+
 - **Parallelism:** One shared-worktree implementation task may be active at a time. Investigation and spec tasks may proceed in parallel when they avoid conflicting edits.
 
 ## Escalation Policy (The "3-Attempt Rule")

@@ -9,17 +9,17 @@ A task is done only when the implementation, verification, documentation, and wo
 - Required evidence and verification artifacts are recorded.
 - Product and technical documentation impact is resolved according to the repository documentation policy.
 - Relevant CodeMap updates are completed when the changed code affects entrypoints, wiring, or maintained source structure.
-- Task files, discussion references, and workflow registries are updated as needed.
+- Work items and discussion references are updated as needed.
 - The authorized review and closure roles have completed their required checks.
-- The final committed state includes all required code, documentation, and registry updates for closure.
+- The final committed state includes all required code, documentation, and work-item updates for closure.
 
 ## Not Done Conditions
 
-- Any required test or build fails.
+- A test or build required to pass by the delivery criteria fails. For report-only retests, the required deliverable is the evidenced observation, not a passing product result.
 - Evidence is missing for claimed verification.
 - Documentation or CodeMap impact remains unresolved.
 - Acceptance criteria are incomplete, unclear, or unverified.
-- Required finalization or archiving steps are missing.
+- Required finalization or closure steps are missing.
 
 ## Operational Rule
 

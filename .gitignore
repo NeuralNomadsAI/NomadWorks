@@ -2,3 +2,6 @@ dist/
 node_modules/
 .DS_Store
 *.tgz
+/temp/
+.nomadworks/runtime/
+nomadworks/**/evidence/

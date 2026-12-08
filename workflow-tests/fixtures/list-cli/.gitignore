@@ -1,0 +1,4 @@
+.nomadworks/generated/
+.nomadworks/runtime/
+nomadworks/**/evidence/
+.opencode/

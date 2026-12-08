@@ -8,16 +8,16 @@ Instead of giving you a single generic assistant flow, NomadWorks gives you a sm
 
 ## Install
 
-Add the plugin to your OpenCode config:
+This version targets OpenCode 2.3.2. Add the plugin to your OpenCode config:
 
 ```json
 {
   "$schema": "https://opencode.ai/config.json",
-  "plugin": ["@neuralnomads/nomadworks"]
+  "plugins": ["@neuralnomads/nomadworks"]
 }
 ```
 
-Then restart OpenCode, open the target repository, and start talking to the `product_manager` agent (PMA).
+Open the target repository and start talking to the `product_manager` agent (PMA). Use `/reload` if the new plugin is not yet visible.
 
 PMA will guide the repository setup flow and, when needed, initialize NomadWorks inside the repo for you. The user does not need to manually run NomadWorks commands to get started.
 
@@ -64,6 +64,11 @@ Quick links:
 - [Full Team Mode](docs/guides/TEAM_MODE_FULL.md)
 - [Documentation Structure](docs/core/documentation_structure.md)
 
+## Workflow testing
+
+For opt-in tests of how the real agents handle a Product Owner request, see
+[Running workflow tests](workflow-tests/README.md).
+
 ## Release
 
 NomadWorks ships as the npm package `@neuralnomads/nomadworks`.
@@ -101,18 +106,25 @@ Together, these agents act as a coordinated delivery team rather than a loose se
 NomadWorks provides these plugin tools:
 
 - `nomadworks_init`
+- Role-filtered `nomadworks_work_*` tools for YAML SCRs, tasks and subtasks
 - `nomadworks_validate`
 - `nomadworks_start_discussion`
 - `nomadworks_stop_discussion`
-- `nomadflow_run_workflow`
-- `nomadflow_prompt_workflow`
+- `nomadworks_roundtable` (standalone, asynchronous specialist discussion)
 
-For arguments, behavior, and team-mode availability, see [Plugin Tools](docs/guides/TOOLS.md).
+See [Plugin Tools](docs/guides/TOOLS.md) for the calling instructions supplied to agents and an example delivery workflow.
 
 ## Task Model
 
+NomadWorks keeps versioned workflow records in `nomadworks/`. Each SCR owns its tasks;
+`nomadworks/tasks/` contains only standalone tasks. Each task owns its subtasks.
+Look up work by ID with the work tools. The returned `path` identifies the record;
+its folder also holds published discussions and an optional Git-ignored `evidence/`
+directory for screenshots and logs. Unbound discussions live in `nomadworks/discussions/`.
+Repository settings and private runtime state remain in `.nomadworks/`.
+
 - **Complexity:** `tiny`, `standard`, `complex`
-- **Track:** `implementation`, `investigation`, `spec`
+- **Track:** `technical` (build, change, or verify), `investigation`, `spec`
 - **Slice:** `foundation`, `core`, `logic`, `ui`, `polish`, `qa`, `docs`
 
 Use `complex` for work that needs an approved SCR, slice-based decomposition, and `workflow_runner`. Keep `tiny` and `standard` tasks direct and bounded.
@@ -121,12 +133,12 @@ Use `complex` for work that needs an approved SCR, slice-based decomposition, an
 
 NomadWorks also supports tracked discussion handoffs between `product_manager`, `business_analyst`, and `tech_lead`.
 
-When a direct discussion becomes workflow-relevant:
+When a tracked discussion leads to a task, SCR, or feature specification, link the resulting file back to the discussion summary and the summary forward to the outcome. For handoffs that need an assigned task:
 
-- create or update a normal task file
-- assign it to the next responsible agent
-- record the reasoning in the task file's `Discussion Record`
-- track it in `tasks/current.md` under `Active Discussions`
+- PMA or BA creates the task with `nomadworks_work_define_create`, or updates the existing ID with `nomadworks_work_define_update_brief`
+- the author records the reasoning with `nomadworks_work_common_add_note` and links the summary with `nomadworks_work_common_add_reference`
+- PMA assigns the next owner with `nomadworks_work_coordinate_assign` and delegates by ID
+- use `nomadworks_work_common_list` to find outstanding work
 
 This keeps product and technical discussions durable, visible, and easy to hand over between agents instead of losing them in chat history.
 

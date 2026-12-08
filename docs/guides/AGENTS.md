@@ -7,7 +7,7 @@ The collective is designed so each agent represents a professional function insi
 ## Primary orchestration agents
 
 - `product_manager`: The default primary agent. Routes work by complexity, delegates specialists, and decides when to use the Workflow Runner.
-- `workflow_runner`: Delegated orchestrator for complex implementation tasks. Handles task-readiness validation, pre-task sync, specialist delegation, post-task sync, finalization, and final reporting inside a PMA-started workflow.
+- `workflow_runner`: Delegated orchestrator for complex implementation tasks. Handles task-readiness validation, pre-task sync, specialist delegation, post-task sync, and finalization. Records its closure recommendation on the task for PMA.
 
 ## Specialist agents
 
@@ -32,7 +32,7 @@ These agents can talk directly with the user and turn meaningful discussions int
 - `subagent`: Intended for delegated specialist work rather than direct primary use.
 - `all`: Can be used either as a directly selected agent or as a delegated specialist, depending on the workflow.
 
-`mode: all` does not make an agent an orchestrator by default. PMA remains the sole workflow orchestrator. Discussion-capable agents may speak directly with the user, but workflow-relevant work must still be handed back through task files and PMA-owned orchestration.
+`mode: all` does not make an agent an orchestrator. Discussion-capable agents may speak directly with the user. When a discussion leads to work, hand the ID and supporting references to PMA. PMA owns closure and can delegate task coordination to Workflow Runner. See [how the team manages work](../core/task_model.md#how-the-team-manages-work).
 
 ## Repository Customization
 
@@ -60,4 +60,4 @@ Use shared policies and additive agent files by default. Use full agent definiti
 
 - PMA links the task to an approved SCR.
 - Architect helps decompose the work into slice-based subtasks.
-- `workflow_runner` executes the end-to-end delivery cycle through specialist delegation while PMA waits for completion notification.
+- `workflow_runner` executes the end-to-end delivery cycle through specialist delegation as a native PMA child with blocking leaf specialist calls. PMA stays available while the runner’s specialists work.

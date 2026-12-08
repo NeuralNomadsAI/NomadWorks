@@ -16,7 +16,7 @@ Use this hierarchy from broadest to most specific:
 2. `docs/domains/`: Stable product-area truth.
 3. `docs/features/`: Specific capability truth.
 4. `docs/architecture/`: Technical design and system patterns.
-5. `docs/scrs/`: Proposed and approved changes.
+5. `nomadworks/`: Workflow records and published discussions.
 6. `docs/core/`: Workflow rules, operational guidance, and agent instructions.
 7. `docs/setup/` and `docs/guides/`: Operator-facing setup and usage documentation.
 
@@ -107,9 +107,11 @@ This directory holds technical design, patterns, contracts, and cross-cutting en
 
 Do not use it for product behavior specifications unless the content is primarily technical.
 
-### `docs/scrs/`
+### `nomadworks/`
 
-This directory holds change proposals and approval history.
+An SCR stays at `nomadworks/scrs/<id>/scr.yaml`. Its tasks live in `tasks/<task-id>/task.yaml` beneath that SCR. Standalone tasks start at `nomadworks/tasks/<task-id>/task.yaml`. In both cases, subtasks live beneath their task at `subtasks/<subtask-id>/subtask.yaml`. A status change never moves a record.
+
+An owner's `discussions/product-owner/` and `discussions/roundtables/` hold published summaries. Unbound discussions use the same two folders under `nomadworks/discussions/`. Screenshots, logs and other raw evidence go in `evidence/` beside the relevant record and are Git-ignored. Record the finding, verdict and repository-relative evidence path in the work record.
 
 SCRs are not the steady-state source of truth. Once a change is implemented, the steady-state docs in `docs/product/`, `docs/domains/`, `docs/features/`, and `docs/architecture/` must reflect the final result.
 
@@ -152,4 +154,4 @@ When locating documentation:
 2. Check `docs/domains/` for the relevant product area.
 3. Check `docs/features/` for the exact capability.
 4. Check `docs/architecture/` for technical design.
-5. Check `docs/scrs/` for proposed or recently approved change history.
+5. Check the SCR history for the original proposal, approval, or implementation status. Find the ID with `nomadworks_work_common_list` and read it with `nomadworks_work_common_get`.

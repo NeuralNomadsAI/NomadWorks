@@ -16,5 +16,5 @@
 ## Product Truth Stewardship
 
 - Keep product documentation cross-linked and internally consistent.
-- When behavior changes, update the relevant product-facing docs and SCR registries.
+- When behavior changes, update the relevant product-facing docs and linked SCR records.
 - If the repository establishes domain or feature naming conventions, apply them consistently.

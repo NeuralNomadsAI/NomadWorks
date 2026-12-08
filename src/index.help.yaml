@@ -1,0 +1,46 @@
+nomadworks_init:
+  description: Set up this checkout for NomadWorks before using work tools. Scaffolds missing configuration, customization folders and a root CodeMap, preserves existing config, and reloads the catalog. Returns the active mode or setup issue.
+  parameters:
+    team_mode: Requested preset for a new config. Use mini for bounded work or full for complex specialist delivery.
+
+nomadworks_validate:
+  description: Check repository integrity before handoff. Returns PASS or FAIL with CodeMap, documentation-placeholder and work-record errors and warnings; does not run product tests.
+
+nomadworks_start_discussion:
+  description: Capture a user discussion for a later handoff. Start a new transcript or reopen a summary; only one discussion may be active per session. Returns its ID and summary target.
+  parameters:
+    title: New discussion title. Supply exactly one of title and existing_discussion_id.
+    existing_discussion_id: Published discussion to reopen, for example DISCUSSION-001.
+    work_id: Owning SCR, task or subtask. Omit for standalone topics. To attach a previously published standalone discussion, reopen its ID with work_id then stop; the old path will link to the new summary.
+    previous_message_count: Number of preceding user and assistant messages to include from active context. Use 0 to begin capture now.
+
+nomadworks_stop_discussion:
+  description: Finish capture when the user discussion is ready for handoff. A nonempty transcript launches one background BA and returns its receipt, not the finished summary. Wait for the native report; on failure capture is restored for retry. Empty transcripts close without a BA.
+  parameters:
+    work_id: Bind an unpublished discussion to its owning SCR, task or subtask before publication. Omit to keep its current location. Bound summaries link to the work record.
+
+nomadworks_roundtable:
+  description: Convene specialists for a sync or standalone discussion. Returns a table ID immediately; the native host later reports a verified summary path or a resume instruction. Requires an enabled host and two delegation levels.
+  parameters:
+    action: Start requires topic and participants, with optional work_id. To resume an interrupted table, call from the original session with only action and resume_id.
+    work_id: Local work item to link to the published summary. This does not add the item to the speakers' brief.
+    topic: Question for the speakers. Include the relevant work ID and evidence paths even when supplying work_id.
+    participants: At least two distinct enabled specialists in speaking order; the caller must be allowed to delegate to each.
+    resume_id: Original table ID. Continues from the first unrecorded turn or unfinished publication.
+
+nomadworks_roundtable_host:
+  description: Assigned host only. First run the checkpointed discussion and read its transcript; then publish the outcome. Returns the verified completion message or recovery instruction to relay verbatim.
+  parameters:
+    id: Assigned roundtable ID for both calls.
+    summary: Omit to conduct the rounds. To publish, provide only the Markdown outcome; the plugin supplies the brief, participants, round count and ending reason.
+
+# Appended to the existing OpenCode tool; its native help and schema stay intact.
+subagent:
+  specialist: NomadWorks specialists cannot launch or resume subagents. On task assignments record results on the work ID; in roundtables give findings in your reply.
+  coordinator: >-
+    NomadWorks root sessions receive a background receipt; a session that already has a parent waits for the native report when calling a NomadWorks agent.
+    For a follow-up, clarification, correction, or retest on the same question or assignment, pass the sessionID returned by your original subagent call and keep the same agent role.
+    For a new, independent assignment, omit sessionID. Issue independent assignments together.
+    For a blocking follow-up, wait until your child is idle before resuming it.
+    For task handoffs specify the IDs and entries to record. On completion read those entries instead of asking for a chat report.
+    When PMA launches Workflow Runner, include a separate 'Task ID: <id>' line in the prompt. External agents keep native behavior.

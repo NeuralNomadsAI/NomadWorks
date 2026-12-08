@@ -1,78 +1,78 @@
 # LLM Agent Collaboration Strategy
 
-This project uses a Product Manager-orchestrated synchronous collaboration model.
+This project uses a Product Manager-led asynchronous collaboration model.
 
 ### 1. Centralized Orchestration
-The **Product Manager Agent (PMA)** is the sole orchestrator. Subagents (Architect, Developer, etc.) never self-initiate work. They receive direct instructions and task files from the PMA.
+The **Product Manager Agent (PMA)** owns final closure. Subagents (Architect, Developer, etc.) never self-initiate work. Their parent (PMA or Workflow Runner) supplies the work ID, instructions and evidence requirements.
 
-### 2. File-Based Task Management
-- **Tasks Directory:** `tasks/`
-- **Central Registries:** 
-    *   `tasks/current.md`: The active dashboard. Tracks **Active Discussions**, **Active**, **Todo**, and **Blocked** tasks.
-    *   `tasks/done.md`: The historical registry. Maps completed tasks to SCRs and commits.
-- **Subdirectories:** `todo/`, `blocked/`, `done/`.
-- **Working Task Files:** Active working task files normally live in `tasks/todo/` and are marked as active through `tasks/current.md` rather than being moved into the root of `tasks/`.
-- **Task Template:** All tasks must follow the standard `task-template.md`.
+### 2. Work records
+Use role-specific work tools and stable IDs. Keep proposals, delivery records and discussion summaries linked throughout the lifecycle.
 
 ### 2.1 Task Routing Model
 - The canonical task-routing definitions live in `docs/core/task_model.md`.
 - `tiny` work stays lightweight and direct.
 - `standard` work stays bounded and uses the normal delivery path.
 - `complex` implementation work uses slice-based decomposition and `workflow_runner`.
-- PMA always facilitates pre-sync, while the required specialist quorum follows the defaults in `docs/core/task_model.md`.
+- PMA runs the task syncs for direct work; Workflow Runner runs them for its delegated task. In full mode, use the pre-sync quorum in `docs/core/task_model.md`. In mini mode, convene BA and Tech Lead.
 
 ### 3. Operational Flow (Two-Phase Execution)
 
 The workflow is divided into a **Negotiation Phase** (Human-involved) and a **Delegated Implementation Phase** (Agent-driven within PMA-owned workflows).
 
+For each sync, convene a roundtable on the relevant work item. Give specialists the question to resolve and the evidence they need for an informed discussion.
+
+A work item's sync reference points to the published summary. If interrupted, resume the same table ID from the original caller. If the table cannot run or leaves a blocking question unresolved, record the blocker and who must resolve it before continuing. A launch receipt, a pass, or a round limit is not sign-off.
+
 #### Phase 1: Negotiation & Definition (Human-Centric)
 0.  **Requirement Discovery:** User (PO) discusses high-level goals with the PMA and Tech Lead.
-1.  **Pre-Spec-Change Sync:** The PMA orchestrates a sync with the **BA** and **Tech Lead** to draft a **Spec Change Request (SCR)** file in `docs/scrs/SCR-YYYY-MM-DD-SEQ.md`.
-2.  **Iteration Loop:** The PO, BA, and Tech Lead iterate on the SCR file until all details are clear and approved.
+1.  **Pre-Spec-Change Sync:** PMA or BA prepares the draft SCR. PMA convenes BA and Tech Lead to agree on proposed behavior and acceptance criteria, then identifies open decisions for the PO.
+2.  **Review and approval:** Tech Lead contributes findings in the roundtable or with `nomadworks_work_common_add_note`. PMA or BA revises the proposal with `nomadworks_work_define_update_brief` and `nomadworks_work_define_set_criteria`, then uses `nomadworks_work_scr_transition` to request review. Only after the PO approves does PMA or BA transition the SCR to `approved`, citing the approval in the reason.
 3.  **The Truth Anchor:** Once approved, the SCR file serves as the definitive source of truth for the change.
 
 #### Phase 2: Delegated Implementation (Agent-Centric)
 4.  **Batch Initiation:** The PO identifies one or more **Approved SCRs** for implementation.
-5.  **Delegated Cycle (Sequential Execution):** The PMA processes tasks one-by-one. A task MUST be fully completed (including commit and archiving) before the next task begins.
-    *   **Task Decomposition & Impact Mapping:** The PMA and **Technical Architect** review the SCR to map its **Impact Surface**. They then decompose the SCR into slice-based micro-tasks.
-    *   **Sequential Loop:** For each Micro-Task:
-        1. **Task Initiation:** Activate the task card.
-        2. **Pre-Task Sync:** Confirm readiness.
-        3. **Implementation:** Delegate Dev/QA.
-        4. **Post-Task Sync:** Collective verification of evidence.
-        5. **Finalize, Commit, & Archive:** Finalize code and registries, perform the authorized final commit, and then close the task.
-    *   **Next Task:** Proceed to the next Micro-Task only after the previous one is in `tasks/done/`.
+5.  **Delegated Cycle (Sequential Execution):** The PMA processes tasks one-by-one. A task MUST be fully completed (including the closure commit) before the next task begins.
+    *   **Task Decomposition & Impact Mapping:** PMA and Technical Architect map the SCR's impact. Reuse existing work where possible. Create a subtask for an independently scoped slice; keep a specialist handoff within the same scope on the original task.
+    *   **Sequential Loop:** Each task follows the [task stages](task_stages.md), from readiness through verification and acceptance.
+    *   **Next Task:** Proceed to the next Micro-Task only after the previous one is `done`.
 
 ### 3.2 Reopen And Resume
-- If a task that was believed to be done later needs discrepancies fixed or minor same-scope changes, PMA should move that same task back into `Active` instead of creating a brand new task.
-- The task keeps the same task file ID and records the discrepancy in `Reopen History`.
-- When PMA resumes delegated task work, it should reuse the same Task tool `task_id` when possible.
-- If the task previously ran through `workflow_runner`, PMA should reuse both the same Task tool `task_id` and the same Workflow Runner `session_id` when possible so the prior context is preserved.
+- If a task that was believed to be done later needs discrepancies fixed or minor same-scope changes, PMA should reopen the same ID instead of creating a brand new task.
+- The task keeps the same ID. PMA records the discrepancy in the transition reason.
+- Continue with the original specialist or runner when resuming delegated work.
 - Create a new task only when the new work is truly follow-up scope rather than unfinished original scope.
 
 ### 3.1 Limited Parallelism (Shared Worktree)
-- One shared-worktree `implementation` task may be active at a time.
+- One managed `technical` runner may reserve the shared worktree at a time, including when QA may add or change tests during a retest.
 - `investigation` and `spec` tasks may run in parallel with that implementation task when they do not edit the same delivery artifacts.
 - Until dedicated git worktree support lands, do not run two shared-worktree implementation tasks in parallel.
 
 ### 4. Communication Protocols
-- **Clarification/Questions:** Any need for clarification or questions from an agent is directed to the PMA. The PMA then facilitates the inquiry and relays the response.
+- **Clarification/Questions:** Any need for clarification or questions from an agent goes to its parent; the runner escalates to PMA when needed.
 - **Dependency Management:** The PMA actively tracks and manages all task dependencies.
 - **Review & Feedback:** The PMA assigns review and verification work to the appropriate technical specialists, with Tech Lead remaining the default technical review authority.
 - **Commit Authority:** Tech Lead is the default commit authority for direct execution paths. Workflow Runner may perform the final commit only in delegated full-team complex workflows, while PMA remains the final closure authority.
-- **Escalation:** Any persistent blockers or disagreements are escalated directly to the PMA.
-- **Orchestrated Discussion Workflow:** The PMA may create a new `Task`, reuse the resulting `session_id`, gather specialist input, and synthesize the final decision.
+- **Escalation:** Any persistent blockers or disagreements are reported to the delegating parent and escalated to PMA as needed.
+- **Specialist assignments:** Use `subagent` for implementation, independent checks, and corrections. Use the roundtable for the three syncs above.
 - **Documentation as the Single Source of Truth:** All agents refer to project documentation in `docs/` as the primary authority, and the PMA ensures it stays current.
 - **Git Integration:** Agents use Git under PMA oversight and follow the repository's branching strategy.
 
+### 4.1 Autonomous Delivery
+
+- PMA should gather enough delivery context to take eligible work autonomously instead of asking the PO for each workflow step.
+- Once autonomous delivery is approved or explicitly requested, PMA may make routine PO-proxy execution decisions when repository precedent is clear and the decision does not change core product behavior, core documentation truth, scope, constraints, or acceptance criteria.
+- PMA and Workflow Runner must record routine PO-proxy decisions with `nomadworks_work_decision_record` and report them to the PO after implementation.
+- PMA must stop for core PO decisions, including product behavior, scope, acceptance criteria, core documentation truth, security/privacy/payment/auth/compliance, destructive actions, new external dependencies, and high-risk deployment/release choices.
+
 ### 5. Blocker Management
 If a delegated task cannot proceed due to external factors or missing information:
-1.  **Move to Blocked:** The PMA moves the task folder to `tasks/blocked/`.
-2.  **Blocker Report:** The PMA creates a `BLOCKER.md` inside the task folder explaining exactly what is missing and what the PO needs to resolve.
+1. **Block:** PMA or Runner transitions the task to `blocked`, naming the impediment and the person or role who can resolve it.
+2. **Resume:** When resolved, return to the saved `blocked_from` state. The item and prior findings stay at the same path.
+
 3.  **PO Notification:** The PMA informs the Product Owner at the end of the batch summary.
 4.  **Batch Completion:** The PMA provides a summary report to the PO only after the entire batch of SCRs is implemented.
 
 ### 6. Verification Policies
-- **100% Pass Rate:** No task is complete if any test fails.
+- **Delivery sign-off:** No change delivery is complete with failing tests. On report-only retests, judge completion against the requested observation and record the product outcome separately.
 - **Evidence-First:** Proof of work (screenshots, logs) must be provided for every UI or logic change.
 - **Documentation:** All architectural decisions must be updated in the `docs/` folder before a task is closed.

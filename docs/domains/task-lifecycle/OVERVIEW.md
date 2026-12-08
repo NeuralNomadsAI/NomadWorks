@@ -2,7 +2,7 @@
 
 ## Purpose
 
-This domain defines how work is classified, discussed, executed, verified, and archived inside NomadWorks.
+This domain defines how work is classified, discussed, executed, verified, and closed inside NomadWorks.
 
 It is the primary product area responsible for turning approved work into structured task execution with the right amount of process for the task's complexity and risk.
 
@@ -11,12 +11,12 @@ It is the primary product area responsible for turning approved work into struct
 This domain includes:
 
 - task classification by `tiny`, `standard`, and `complex`
-- task routing by `implementation`, `investigation`, and `spec`
+- task routing by `technical`, `investigation`, and `spec`
 - slice-based task planning using `foundation`, `core`, `logic`, `ui`, `polish`, `qa`, and `docs`
 - definition-of-ready and definition-of-done expectations for task execution
 - pre-sync quorum rules
 - task execution flow and handoff expectations
-- verification and archiving expectations
+- verification and closure expectations
 
 This domain does not include:
 
@@ -35,19 +35,19 @@ This domain does not include:
 
 ## Owned Features
 
-- task template structure
+- versioned YAML work structure
 - complexity-based routing
 - pre-sync specialist defaults
 - slice-based decomposition for complex work
 - evidence and verification expectations
-- task completion and archiving flow
+- task closure and reopening by ID
 
 ## Shared Rules
 
 - `tiny` work should stay narrowly scoped within one primary slice.
 - `standard` work should remain bounded and keep one dominant slice.
 - `complex` work should be decomposed into slice-based subtasks.
-- PMA always facilitates the discussion, but the required specialist quorum depends on task complexity and impact.
+- PMA convenes the task roundtables for direct work; Workflow Runner convenes them for its delegated task. Each published summary is linked to the work it informed.
 - UI and other user-facing interface work must include `ui_ux_designer` in pre-sync.
 
 ## Key Workflows
@@ -56,7 +56,7 @@ This domain does not include:
 - select the required specialist quorum
 - define objective and acceptance criteria
 - decompose complex work when needed
-- execute, verify, and archive the task
+- execute and verify the task; PMA closes it by transition. Use `nomadworks_work_common_list` filtered by status to find closed work at its permanent ID.
 
 ## Related Documents
 
@@ -64,6 +64,5 @@ This domain does not include:
 - `docs/core/agent_orchestration.md`
 - `.nomadworks/policies/definition-of-ready.md`
 - `.nomadworks/policies/definition-of-done.md`
-- `tasks/task-template.md`
-- `tasks/subtask-template.md`
+- `docs/guides/WORKFLOW.md`
 - `docs/core/documentation_structure.md`

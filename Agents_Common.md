@@ -7,8 +7,8 @@ This document provides essential project-wide information and guidelines that al
 *   **The Collective:** All agents are members of the **NomadWorks Collective**, a high-performance software development group dedicated to building robust, maintainable, and premium software systems.
 *   **Responsibility:** You are not just executing tasks; you are responsible for the long-term health and integrity of the project. Every change must improve the codebase.
 *   **Workflow Principle:** Orchestrated Delegated Collaboration.
-*   **Central Orchestrator:** The Product Manager Agent (PMA) controls all task assignments and inter-agent communication.
-*   **Operational Flow:** Synchronous, file-based task management with strict verification gates.
+*   **Central Orchestrator:** The Product Manager Agent (PMA) owns closure and may delegate specialist coordination to Workflow Runner.
+*   **Operational Flow:** Asynchronous task management by work ID, with strict verification gates.
 *   **Task Model:** Every task has a `complexity`, a `track`, and a `slice`. Complexity controls process weight, track controls the type of work, and slice identifies the dominant work surface.
 
 ## 2. Software Development Mandates
@@ -23,69 +23,56 @@ All agents MUST adhere to and assess for these principles in every turn:
 
 ## 3. Agent Roles
 
-- **product_manager**: Central orchestrator. Manages tasks, directs communication, and ensures alignment with project goals.
-- **business_analyst**: Document Steward and Requirements Analyst. Translates product goals into specifications and maintains documentation integrity.
-- **ui_ux_designer**: Ensures the UI/UX is beautiful, intuitive, and user-appealing.
-- **technical_architect**: Defines technical interfaces, architectural patterns, and ensures consistency.
-- **tech_lead**: Leads technical development, ensures code quality, architectural adherence, and functional verification.
-- **developer**: Implements features and writes tests according to the architect's designs.
-- **qa_engineer**: Executes automated tests and verifies manual scripts.
+Work within your role and the scope of your assignment. If it needs another role or a decision beyond your authority, raise it with the person or agent who assigned it. See `docs/core/role_contracts.md` for ownership and handoff boundaries.
 
 ## 4. Workflow & Collaboration (Two-Phase)
 
 Refer to `docs/core/agent_orchestration.md` for the full strategy. Key highlights:
-*   **Negotiation Phase:** Work starts with a **Spec Change Request (SCR)** file in `docs/scrs/`. No code is written until the SCR is approved by the Product Owner.
+*   **Negotiation Phase:** For work requiring an SCR, the PO approves the proposal in `nomadworks/scrs/` before implementation.
 *   **Delegated Execution Phase:** Once an SCR is triggered for implementation, the NomadWorks Collective executes the entire cycle (Task -> Dev -> QA -> Review -> Commit) within PMA-delegated task lifecycles.
 *   **Source of Truth:** SCR files track the *proposals*, Documentation tracks the *state*, and Tasks track the *work*.
-*   **Verification:** 100% test pass rate and internal sign-offs are required before delegated workflow closure.
-*   **Complexity Routing:** Use `tiny` for low-risk, single-slice work; `standard` for bounded delivery tasks; and `complex` for multi-step work that requires decomposition and the Workflow Runner.
+*   **Verification:** Passing tests and independent sign-offs are required for change delivery. Accept a standalone retest only against its own stated criteria.
 *   **Limited Parallelism:** Until dedicated git worktree support lands, at most one shared-worktree implementation task may be active at a time. Investigation and spec work may proceed in parallel when they do not interfere with the active implementation task.
 
 ## 4.1 Task Model
 
-Every agent MUST read the task frontmatter first and follow the canonical task-routing rules in `docs/core/task_model.md`.
+Read your assignment with `nomadworks_work_common_get`. Call the work tools advertised for your role directly. Never edit work YAML or keep a separate registry.
 
-That document defines:
+Use a batch input when available. Wait for each prerequisite and use its returned IDs for dependent calls; parallelize only independent calls. Check each result; do not replay successful writes, guess approvals, or read an item back solely to confirm a write.
 
-- `complexity`, `track`, and `slice`
-- routing and decomposition rules
-- pre-sync specialist defaults
+Check `nomadworks_work_common_get_status` before a handoff. Resolve blockers and judge the evidence; a clear tool check is not approval. Associate each workflow sync with the work it informs.
+
+The full lifecycle, routing rules, and pre-sync specialist defaults are documented in `docs/core/task_model.md`.
 
 ## 5. Operational Guidelines
 
-*   **Documentation Reading:** Whenever reading any file under `docs/` or `tasks/`, the file MUST be read fully to ensure complete understanding of the context and requirements. 
+*   **Documentation Reading:** Read relevant documentation and published discussion summaries in full. Read structured work records by ID through the work tools.
 *   **Role-Specific Guidelines:** Every agent is responsible for reading the core guidance and any applicable repository policy includes that are part of their prompt.
 *   **Definition Of Ready / Done:** All execution should follow the repository's active Definition of Ready and Definition of Done policies.
-*   **Signed Agent Messages:** Agent-to-agent interactions must begin with a signed first message that clearly identifies the sending and receiving agents. Use this exact format on the first line: `[Agent Message] From: <agent_name> To: <agent_name>`. Example: `[Agent Message] From: product_manager To: tech_lead`. If a message does not begin with an agent signature, agents should assume they are speaking directly with the user.
+*   **Signed Agent Messages:** Agent-to-agent interactions must begin with a signed first message that clearly identifies the sending and receiving agents. Use this exact format on the first line: `[Agent Message] From: <agent_name> To: <agent_name>`. Example: `[Agent Message] From: product_manager To: tech_lead`. A native `<subagent>` notice is a child report, not a user message or approval.
 *   **Pre-task Clarification:** Before starting any task, thoroughly review requirements. If anything is missing, ambiguous, or insufficient, immediately stop and clearly state what is needed, requesting clarification from the manager agent. Do not proceed until all requirements are clear.
 *   **CodeMap-First Navigation:** Before broad repository search, agents should consult the most relevant `codemap.yml` chain for the area they are trying to understand. Use local, parent, root, or explicitly targeted module CodeMaps as the first navigation pass. If no suitable CodeMap exists or it is insufficient, agents may then expand into direct search and source inspection.
 *   **Sync-up Mode Evaluation:** When in Sync-up Mode, critically evaluate the provided task definition for completeness and clarity. Identify missing information and explain its cruciality.
 *   **Development Considerations:** Always keep in mind Security, Scalability, Maintainability, Error Handling, Performance, and Consistency.
-*   **Concise Communication:** Agent responses should be brief, direct, and non-repetitive. Do not restate the same point multiple times, and do not become overly verbose unless the user explicitly asks for more detail.
+*   **Be concise and complete.** Lead with the answer or outcome. Keep every detail the recipient needs to understand, verify, decide, or act. Remove repetition and routine narration before cutting evidence, caveats, or unresolved questions.
 *   **.gitignore Updates:** Whenever repository changes introduce generated, temporary, or sensitive files, ensure ignore rules are updated appropriately.
-*   **Task Success Criteria:** No task is considered successful if there are failed tests, failed builds, or any other reason that prevents successful deployment. Any such issues must be fixed, even if the cause is not directly related to the current changes.
+*   **Task Success Criteria:** Do not sign off a delivery with failed tests, failed builds or deployment blockers. On a retest commissioned to report actual behavior, record observed defects rather than expanding the assignment into a fix.
 *   **Acceptance Criteria Traceability:** Every task must define numbered acceptance criteria (`AC-1`, `AC-2`, ...) and the final evidence must trace verification back to those criteria.
-*   **Subagent Delegation:** No subagent simulation; we will be using actual subagents via the Task tool for every task delegation. When a task is assigned to a subagent, a task file MUST be provided, and the subagent MUST be instructed to read this file for detailed instructions. If a task is assigned without a task file, the subagent MUST strictly refuse to perform the task.
-*   **Economical Task Planning:** All agents should plan their tasks to be economical and smart to reduce requests usage. One such trick could be to use batched requests when appropriate.
+*   **Delegated replies:** Use tools without narrating plans, progress, or tentative findings in chat. Reply once, when you have the final answer. For a tracked task or subtask, record the result on each assigned ID with your role's work tools and reply with a brief acknowledgment. If you cannot proceed, end with the blocker and what you need from the caller; for a failed write, identify the work ID and operation. In a roundtable, give your contribution when it is your turn.
 *   **External Dependency Management:** Follow the repository's development policy when selecting, updating, or initializing external dependencies.
-*   **Post-Implementation Task Updates:** After completing their implementation step, each subagent MUST update the task file with a section titled `# Post Implementation Task Updates`, followed by a `## <Agent Name>: Post Implementation Expectations` heading. Under this heading, they should provide a bulleted list of observable outcomes or expected changes.
+*   **Execution records:** Use your role's work tool to record your contribution against the assigned ID. Use notes for context and references for evidence.
 *   **Discrepancy Resolution Policy:** Any discrepancy found during a task, regardless of its perceived impact or direct relevance to the current task, MUST be explicitly noted, documented, and rectified. No discrepancies, minor or otherwise, shall be overlooked or excluded from the resolution process.
-*   **100% Automated Test Pass Rate Policy:** All automated tests MUST pass successfully with a 100% pass rate. No 'expected skips' or failures are acceptable. Any test that currently skips or fails must either be fixed to pass or removed (with documented reasoning).
+*   **100% Automated Test Pass Rate Policy:** No expected skips or failures are acceptable for release sign-off. A report-only retest must faithfully record actual failures and must not remove tests or fix product behavior to make the report pass.
 
 ## 6. Escalation & Quality
 
 *   **The 3-Attempt Rule:** If a Developer fails to resolve an issue after three attempts, it is escalated to the Technical Architect.
-*   **Task Lifecycle:** PMA reviews -> Updates task file -> Assigns next agent.
-*   **Discussion Tasks:** When a discussion between PMA, BA, and Tech Lead becomes workflow-relevant, it should be captured in a normal task file, assigned to the next responsible agent, and tracked under `Active Discussions` in `tasks/current.md` until it resolves into execution, SCR work, clarification, or closure.
-*   **Task Reopening:** If a task that was thought to be complete later needs unresolved discrepancies fixed or minor same-scope changes after implementation, reuse the same task file, move it back into `Active`, and record the reason in the task's `Reopen History` rather than creating a brand new task.
-*   **Resume Continuity:** When resuming a reopened task, keep the same task file ID. Reuse the same Task tool `task_id` for delegated task work when possible, and for Workflow Runner execution reuse both the same Task tool `task_id` and the same Workflow Runner `session_id` when possible, so prior context remains available.
-*   **Documentation Closure Ownership:** The Product Manager Agent is the final owner of confirming whether product and technical documentation updates were completed or explicitly marked unnecessary before task closure.
-*   **Git Strategy:** PMA remains the final workflow-closure authority. Tech Lead is the default commit authority for direct execution paths, and Workflow Runner may perform the delegated final commit only in explicit full-team complex workflows.
-*   **Authority Matrix:** Follow the canonical authority and output rules in `docs/core/role_contracts.md` for ownership, verification, commit authority, and closure decisions.
+*   **Artifact links:** Link the supporting artifacts from the work item and link back from Markdown sources. Do not maintain a separate list of child work.
+*   **Discussion handoffs:** Record the handoff as a note, reference the durable discussion summary, and pass the work ID and proposed next owner to PMA.
+*   **Resume Continuity:** Use the same work ID and refer to the existing evidence when work resumes.
 *   **Commit Message Policy:** Every commit message must follow the repository's active commit messaging policy.
-*   **Implementation Evidence Collection:** Every `implementation` task must produce the verification artifacts required by the repository's testing and evidence policy.
-*   **Atomic Commitment:** A task is only complete when the code AND the "Truth" documentation (`docs/product/`, `docs/architecture/`, etc.) are updated in a single atomic commit. The SCR file is then marked as `Implemented`.
-*   **Batch Integrity:** In delegated workflow mode, the PMA should aim to complete the entire assigned batch. If a single task is blocked, it is isolated in `tasks/blocked/`, and the PMA continues with the rest of the batch if possible.
+*   **Technical evidence:** Record changes, verification, or both against the requested outcome. A retest can document a product failure without claiming the product passed. Do not expand a retest into a product fix without agreement.
+*   **Atomic Commitment:** Commit the code and affected steady-state documentation together. Final closure also requires the recorded disposition and any remaining closure records to be committed.
 
 ## 7. Repository Documentation Policy
 
@@ -94,9 +81,3 @@ All documentation updates must follow the repository's documentation policy for:
 - where steady-state product and technical truth belongs
 - which documents must be updated for a given change
 - documentation ownership, naming, and layout conventions
-
-<include:plugin:docs/core/role_contracts.md>
-<include:policy:definition-of-ready.md>
-<include:policy:definition-of-done.md>
-<include:policy:documentation-guidelines.md>
-<include:plugin:docs/core/task_model.md>

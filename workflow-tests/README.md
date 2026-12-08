@@ -17,6 +17,10 @@ one run, e.g. `WORKFLOW_GO_MODEL=glm-5.3-flash npm run test:workflow`.
 The npm command builds the working tree's plugin and runs every top-level
 `*.workflow.mjs` here, serially, using Node's built-in test runner. Each test
 gets its own fixture checkout, Git history, and private OpenCode server.
+When the server is ready, the terminal prints its **OpenCode web UI** URL.
+Open it on the machine running the test. If prompted, sign in as `opencode`
+with the password in the printed owner-only file. The server and password
+are for this run; normal test teardown removes the file.
 `WORKFLOW_TIMEOUT_SECONDS` overrides the per-test budget (one hour for full delivery).
 The server is stopped after the test. The printed temporary directory retains
 the project, its commits, the service log, and numbered conversation checkpoints.

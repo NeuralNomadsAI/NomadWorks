@@ -79,6 +79,20 @@ function buildWorkTools() {
   function append(suffix, field, properties, required) {
     mutation(suffix, properties, required, (item, args, stamp) => { item[field].push({ ...stamp, ...args }); });
   }
+  function reportBatch(suffix, properties, required, addReport, receipt = () => ({})) {
+    const reports = { ...array(object(properties, required)), minItems: 1 };
+    register(suffix, { id: idField, reports }, ["id", "reports"], ({ id, reports }, ctx) =>
+      updateWork(ctx.worktree, id, item => {
+        const stamp = { author: ctx.agent, at: new Date().toISOString() };
+        for (const [index, report] of reports.entries()) {
+          try {
+            addReport(item, report, stamp);
+          } catch (error) {
+            throw new Error(`reports[${index}]: ${error.message}`, { cause: error });
+          }
+        }
+      }, item => ({ ...summary(item), report_count: reports.length, ...receipt(item, reports.length) })));
+  }
   function patch(item, args) {
     if (!Object.keys(args).length) throw new Error("Supply at least one field to update.");
     Object.assign(item, args);
@@ -133,13 +147,14 @@ function buildWorkTools() {
     const stage = isTablePath(reference) && syncStage(item);
     item.references.push({ ...stamp, ...args, path: reference, ...(stage && { sync_stage: stage }) });
   });
-  append("implement_add_report", "implementation_reports",
-    { summary: text, evidence: text }, ["summary"]);
-  mutation("verify_add_result",
+  reportBatch("implement_add_report", { summary: text, evidence: text }, ["summary"],
+    (item, report, stamp) => item.implementation_reports.push({ ...stamp, ...report }));
+  reportBatch("verify_add_result",
     { finding: text, verdict, observed_verdict: verdict, evidence: text, ac_ids: { ...array(criterionID), uniqueItems: true }, retest_of: findingID },
-    ["finding", "verdict"], addVerification, item => ({ ...summary(item), finding_id: item.verification.at(-1).id }));
-  append("visual_add_review", "visual_reviews",
-    { finding: text, verdict: visualVerdict, evidence: text }, ["finding", "verdict"]);
+    ["finding", "verdict"], addVerification,
+    (item, count) => ({ finding_ids: item.verification.slice(-count).map(f => f.id) }));
+  reportBatch("visual_add_review", { finding: text, verdict: visualVerdict, evidence: text }, ["finding", "verdict"],
+    (item, report, stamp) => item.visual_reviews.push({ ...stamp, ...report }));
   append("decision_record", "decisions",
     { decision: text, reason: text, decided_by: text }, ["decision", "reason", "decided_by"]);
   mutation("coordinate_transition_task",

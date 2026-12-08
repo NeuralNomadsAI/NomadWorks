@@ -7,7 +7,7 @@ nomadworks_validate:
   description: Check repository integrity before handoff. Returns PASS or FAIL with CodeMap, documentation-placeholder and work-record errors and warnings; does not run product tests.
 
 nomadworks_start_discussion:
-  description: Capture a user discussion for a later handoff. Start a new transcript or reopen a summary; only one discussion may be active per session. Returns its ID, transcript path and summary target.
+  description: Capture a user discussion for a later handoff. Start a new transcript or reopen a summary; only one discussion may be active per session. Returns its ID and summary target.
   parameters:
     title: New discussion title. Supply exactly one of title and existing_discussion_id.
     existing_discussion_id: Published discussion to reopen, for example DISCUSSION-001.

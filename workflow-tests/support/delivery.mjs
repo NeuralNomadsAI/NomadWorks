@@ -77,7 +77,7 @@ export function checkFullTeamDelivery(w, scr, turn) {
       c.at <= start.at && family.some(item => item.id === c.input.id && item.technical_plan.trim())),
       `${task.id}: missing recorded architecture plan before implementation`);
     const implementation = specialistCall("implement_add_report", "developer");
-    const passed = c => c.input.verdict === "pass" && c.at >= implementation.at;
+    const passed = c => c.at >= implementation.at && c.input.reports.some(r => r.verdict === "pass");
     const qa = specialistCall("verify_add_result", "qa_engineer", passed);
     const lead = specialistCall("verify_add_result", "tech_lead", passed);
     const accepted = activity.find(c => c.name === "nomadworks_work_coordinate_transition_task" && c.session === pma.id &&
@@ -93,7 +93,7 @@ export function checkFullTeamDelivery(w, scr, turn) {
     const closed = completed.findLast(c => c.session === pma.id && c.name === "nomadworks_work_coordinate_transition_task" &&
       c.input.id === item.id && c.input.to === "done");
     return completed.some(c => c.name === "nomadworks_work_visual_add_review" && c.agent === review.author &&
-      c.input.id === item.id && c.input.finding === review.finding && c.input.verdict === review.verdict &&
+      c.input.id === item.id && c.input.reports.some(r => r.finding === review.finding && r.verdict === review.verdict) &&
       c.at >= approval.at && c.at <= closed.at);
   });
   assert.ok(reviewed, "Missing recorded UI/UX finding before PMA acceptance");

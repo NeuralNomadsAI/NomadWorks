@@ -259,6 +259,19 @@ test("group prefixes filter the model catalog and are enforced at execution", as
   expect((await f.execute(prefix + "common_get", { id: task.id, parts: ["references"] })).content).toContain("ROUNDTABLE-001");
 });
 
+test("work tools support Code Mode and reject invalid input or a mismatched checkout as errors", async () => {
+  const f = await fixture("full");
+  const name = "nomadworks_work_common_get";
+  for (const [id, tool] of f.tools) {
+    if (id.startsWith("nomadworks_work_")) expect(tool.options.codemode).toBe(true);
+    if (id.startsWith("nomadworks_roundtable")) expect(tool.options.codemode).toBe(false);
+  }
+  await expect(f.execute(name, { id: "TASK-001", parts: ["acceptance"] })).rejects.toThrow(/allowed values/);
+  await expect(f.execute(name, { id: "TASK-001" })).rejects.toThrow(/No TASK-001/);
+  f.sessions.set("outside", { agent: "qa_engineer", location: { directory: path.dirname(f.directory) } });
+  await expect(f.execute(name, { id: "TASK-001" }, "outside")).rejects.toThrow(/outside the plugin's current worktree/);
+});
+
 test("specialists cannot launch a child even if the native tool is visible", async () => {
   const f = await fixture("full");
   for (const agent of ["business_analyst", "technical_architect", "developer", "qa_engineer", "tech_lead", "ui_ux_designer"]) {
@@ -268,6 +281,25 @@ test("specialists cannot launch a child even if the native tool is visible", asy
     await expect(f.hooks["execute.before"]({ agent, tool: "subagent", input: { agent: "developer" } }))
       .rejects.toThrow("specialists do not delegate");
   }
+});
+
+test("managed agents receive final private-file denies and reject explicitly targeted searches and commands", async () => {
+  const f = await fixture("full", 'agents:\n  developer:\n    permissions:\n      - {action: read, resource: "*", effect: allow}\n');
+  for (const role of ["product_manager", "developer", "business_analyst", "roundtable_host"]) {
+    const { system, permissions } = f.agents.get(role);
+    expect(system).toContain("Treat `.nomadworks/` as plugin-private");
+    expect(permissions.slice(-8)).toEqual(["read", "edit"].flatMap(action =>
+      [".nomadworks", ".nomadworks/*", "*/.nomadworks", "*/.nomadworks/*"].map(resource => ({ action, resource, effect: "deny" }))));
+  }
+  const before = (tool, input) => f.hooks["execute.before"]({ agent: "developer", tool, input });
+  for (const [tool, input] of [
+    ["shell", { command: "ls -l '.nomadworks'" }],
+    ["shell", { command: "pwd", workdir: path.join(f.directory, ".nomadworks/runtime") }],
+    ["glob", { pattern: "**/.nomadworks/generated/**" }],
+    ["grep", { pattern: ".*", path: ".nomadworks" }]
+  ]) await expect(before(tool, input)).rejects.toThrow(/plugin-private/);
+  await expect(before("grep", { path: "docs", pattern: ".nomadworks" })).resolves.toBeUndefined();
+  await expect(before("shell", { command: "node --test checks.cjs" })).resolves.toBeUndefined();
 });
 
 test.each(["mini", "full"])("describes lineage timing without agent configuration in %s mode", async mode => {
@@ -373,6 +405,11 @@ test("backfills, records completed discussion text once, and only archives a ver
   expect(missing.content).toContain("Status: In progress. You’ll receive an update in this session");
   expect(missing.content).toContain("If your next step depends on the summary, you can wait for that update.");
   expect(f.sessions.get("child-1").parentID).toBe("pma");
+  const brief = f.messages.get("child-1")[0].text;
+  expect(brief).toContain("Earlier context");
+  expect(brief).toContain("A visible reply.");
+  expect(brief).not.toContain(".nomadworks/runtime/");
+  expect(brief).not.toContain("appended_message_ids:");
   expect((await f.execute("nomadworks_stop_discussion", {})).content).toBe(missing.content);
   await f.emit("session.execution.succeeded", { sessionID: "child-1" });
   expect(fs.existsSync(transcript)).toBe(true);

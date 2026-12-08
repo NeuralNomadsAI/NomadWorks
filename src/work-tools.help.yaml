@@ -93,30 +93,33 @@ nomadworks_work_common_add_reference:
     label: Short explanation of the artifact's relevance.
 
 nomadworks_work_implement_add_report:
-  description: Record changes you authored, including tests written by QA. Either this report or a verification result permits a technical handoff to review. Returns the work summary; a report alone does not satisfy acceptance criteria.
+  description: Submit the changes you authored on one work item, including tests written by QA. Saves all entries together and returns the work summary and report_count. A report permits handoff to review, not acceptance.
   parameters:
     id: *id
-    summary: Changes delivered and checks performed.
-    evidence: &evidence Relevant output or repository-relative evidence paths.
+    reports: One or more implementation entries from this pass, in order.
+    reports[].summary: Changes delivered and checks performed.
+    reports[].evidence: &evidence Relevant output or repository-relative evidence paths.
 
 nomadworks_work_verify_add_result:
-  description: Record one verification finding, exploratory check or retest. Returns a finding ID and work summary. An unrelated pass does not resolve a previous failure.
+  description: Submit one reviewer's findings for one work item in a single call. All entries are saved or none are. Returns the work summary, report_count and finding_ids in submission order.
   parameters:
     id: *id
-    finding: What was tested and what happened.
-    verdict: Verdict against the cited task criteria (or the exploratory check). A reporting criterion can pass when a product defect is reproduced; a criterion requiring correct behavior cannot.
-    observed_verdict: Optional product/test outcome, separate from fulfilling the task. For a completed report-only retest, record fail here if the tested behavior failed, and include the actual evidence.
-    evidence: *evidence
-    ac_ids: Active criteria on this item sharing the verdict and evidence. On a new finding, omit for an exploratory check. On a retest, omission inherits the earlier finding's still-active criteria.
-    retest_of: Latest finding ID in the chain being retested. The reviewer role must match, but the session can differ. Cover all still-active criteria from that finding.
+    reports: One or more findings from this pass. Use separate entries for different verdicts or evidence.
+    reports[].finding: What was tested and what happened.
+    reports[].verdict: Verdict against the cited task criteria (or exploratory check). A reporting criterion can pass when a product defect is reproduced; a criterion requiring correct behavior cannot.
+    reports[].observed_verdict: Optional product/test outcome, separate from fulfilling the task. For a completed report-only retest, record fail here if the tested behavior failed, and include the actual evidence.
+    reports[].evidence: *evidence
+    reports[].ac_ids: Active criteria sharing this verdict and evidence. Omit for an exploratory check or to inherit the prior finding's still-active criteria on retest.
+    reports[].retest_of: Latest finding ID in the chain being retested. The reviewer role must match. Cover all its still-active criteria; an unrelated pass does not resolve it.
 
 nomadworks_work_visual_add_review:
-  description: Record a UI/UX assessment after inspecting visual evidence and return the work summary. A needs_fix_now verdict does not automatically block a transition; PMA must review it before acceptance.
+  description: Submit visual assessments for one work item together after inspecting the evidence. Returns the work summary and report_count. PMA must review needs_fix_now findings; they do not automatically block transitions.
   parameters:
     id: *id
-    finding: Visible behavior, design issue or improvement observed.
-    verdict: Whether the result is acceptable, needs a fix now or is a future enhancement.
-    evidence: Screenshot or other visual artifact supporting the finding.
+    reports: One or more visual reviews from this pass, in order; an invalid entry rejects the entire submission.
+    reports[].finding: Visible behavior, design issue or improvement observed.
+    reports[].verdict: Whether the result is acceptable, needs a fix now or is a future enhancement.
+    reports[].evidence: Screenshot or other visual artifact supporting this finding.
 
 nomadworks_work_decision_record:
   description: Preserve a decision and its rationale for later review. Returns the work summary. Recording a decision does not grant approval or change status.

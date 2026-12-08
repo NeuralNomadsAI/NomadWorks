@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { openSync, closeSync } from "node:fs";
+import { openSync, closeSync, writeFileSync, rmSync } from "node:fs";
 import net from "node:net";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -18,6 +18,7 @@ async function availablePort() {
 
 export async function startService(t, project, artifacts, signal) {
   const port = await availablePort();
+  const url = `http://127.0.0.1:${port}`;
   const password = randomBytes(24).toString("hex");
   const authorization = `Basic ${Buffer.from(`opencode:${password}`).toString("base64")}`;
   // Drop the calling session's service/config overrides. Keep the user's
@@ -62,7 +63,7 @@ export async function startService(t, project, artifacts, signal) {
   });
 
   async function api(route, body) {
-    const response = await fetch(`http://127.0.0.1:${port}/api/${route}`, {
+    const response = await fetch(`${url}/api/${route}`, {
       method: body === undefined ? "GET" : "POST",
       headers: { authorization, "content-type": "application/json" },
       body: JSON.stringify(body), signal: AbortSignal.any([signal, AbortSignal.timeout(15000)])
@@ -82,6 +83,11 @@ export async function startService(t, project, artifacts, signal) {
       await delay(250, undefined, { signal });
     }
   }
+
+  const passwordFile = path.join(artifacts, "web-password");
+  writeFileSync(passwordFile, `${password}\n`, { mode: 0o600, flag: "wx" });
+  t.after(() => rmSync(passwordFile, { force: true }));
+  console.info(`OpenCode web UI: ${url}/\nUsername: opencode\nPassword file: ${passwordFile}`);
 
   // Cursors preserve their query. Drain every page so a late child or an
   // early approval cannot disappear from a long workflow trace.

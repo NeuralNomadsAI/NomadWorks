@@ -22,6 +22,49 @@ function call(name, args, agent = "product_manager", teamMode = "full") {
 const task = { kind: "task", title: "Export", complexity: "standard", track: "technical", slice: "logic" };
 const create = args => call("define_create", args);
 
+test.each([
+  ["implement_add_report", "qa_engineer", "implementation_reports",
+    [{ summary: "Added empty-input test", evidence: "empty.log" }, { summary: "Added escaping test" }]],
+  ["visual_add_review", "ui_ux_designer", "visual_reviews",
+    [{ finding: "Heading fits", verdict: "good" }, { finding: "Empty state clipped", verdict: "needs_fix_now", evidence: "empty.png" }]],
+  ["verify_add_result", "tech_lead", "verification",
+    [{ finding: "Empty case recorded", ac_ids: ["AC-1"], verdict: "pass", observed_verdict: "fail" },
+      { finding: "Separate issue", verdict: "unverified", evidence: "issue.log" }]]
+])("%s accepts an ordered batch and rejects malformed submissions without writing", (name, agent, field, reports) => {
+  const { id, path: relative } = create({ ...task, criteria: [{ text: "Record empty output" }] });
+  const file = path.join(dir, relative);
+  const before = fs.readFileSync(file, "utf8");
+  for (const invalid of [[], [reports[0], {}], [reports[0], { ...reports[1], author: "product_manager" }]]) {
+    expect(() => call(name, { id, reports: invalid }, agent)).toThrow();
+    expect(fs.readFileSync(file, "utf8")).toBe(before);
+  }
+  expect(() => call(name, { id, reports }, "business_analyst")).toThrow(/No access/);
+  const saved = call(name, { id, reports }, agent);
+  expect(saved).toMatchObject({ id, report_count: 2 });
+  const entries = readWork(dir, id)[field];
+  expect(entries).toHaveLength(2);
+  for (const [index, { ac_ids, ...report }] of reports.entries()) {
+    expect(entries[index]).toMatchObject({ ...report, author: agent, at: expect.any(String) });
+    if (ac_ids) expect(entries[index].criteria).toEqual(ac_ids.map(id => ({ id, revision: 1 })));
+  }
+  if (field === "verification") expect(saved.finding_ids).toEqual(["F-1", "F-2"]);
+});
+
+test("a late invalid retest rolls back earlier batch entries and does not consume finding IDs", () => {
+  const { id, path: relative } = create({ ...task, criteria: [{ text: "Export CSV" }] });
+  const verify = reports => call("verify_add_result", { id, reports }, "qa_engineer");
+  verify([{ finding: "Missing row", ac_ids: ["AC-1"], verdict: "fail" }]);
+  const fixed = { finding: "Row present", retest_of: "F-1", verdict: "pass" };
+  const file = path.join(dir, relative);
+  const before = fs.readFileSync(file, "utf8");
+  expect(() => verify([fixed, fixed])).toThrow(/reports\[1\].*latest finding/);
+  expect(fs.readFileSync(file, "utf8")).toBe(before);
+  expect(verify([fixed, { finding: "Unicode intact", verdict: "pass" }]).finding_ids).toEqual(["F-2", "F-3"]);
+  const status = call("common_get_status", { id });
+  expect(status.outstanding_findings).toEqual([]);
+  expect(status.coverage[0].reviewers.qa_engineer).toMatchObject({ finding_id: "F-2", verdict: "pass" });
+});
+
 // Record the actual sync reference at the work item's current stage.
 function publishSync(id, number) {
   const relative = `tasks/discussions/roundtables/ROUNDTABLE-00${number}.md`;
@@ -40,12 +83,12 @@ test.each([false, true])("QA can complete a standalone technical retest with a f
   advance("in_progress");
   expect(() => advance("in_verification")).toThrow(/implementation report or a verification result/);
   if (wroteTests) {
-    call("implement_add_report", { id, summary: "Added an empty-input regression test" }, "qa_engineer");
+    call("implement_add_report", { id, reports: [{ summary: "Added an empty-input regression test" }] }, "qa_engineer");
     advance("in_verification"); // a report is enough to review but not to accept
     expect(() => advance("post_task_sync")).toThrow(/AC-1/);
   }
-  call("verify_add_result", { id, ac_ids: ["AC-1"], finding: "Expected []; observed null", evidence: "empty-input.log",
-    verdict: "pass", observed_verdict: "fail" }, "qa_engineer");
+  call("verify_add_result", { id, reports: [{ ac_ids: ["AC-1"], finding: "Expected []; observed null", evidence: "empty-input.log",
+    verdict: "pass", observed_verdict: "fail" }] }, "qa_engineer");
   if (!wroteTests) advance("in_verification");
   const state = call("common_get_status", { id });
   expect(state.coverage[0].reviewers.qa_engineer).toMatchObject({ verdict: "pass", observed_verdict: "fail" });
@@ -65,7 +108,7 @@ test("failed or unrelated verification permits handoff, but cannot satisfy a fix
   call("coordinate_transition_task", { id, to: "pre_task_sync" });
   publishSync(id, 1);
   for (const to of ["ready", "in_progress"]) call("coordinate_transition_task", { id, to });
-  const verify = args => call("verify_add_result", { id, ...args }, "qa_engineer");
+  const verify = args => call("verify_add_result", { id, reports: [args] }, "qa_engineer");
   verify({ finding: "Text mode still works", verdict: "pass" });
   call("coordinate_transition_task", { id, to: "in_verification" });
   expect(() => call("coordinate_transition_task", { id, to: "post_task_sync" })).toThrow(/AC-1/);
@@ -98,10 +141,10 @@ test("status always includes every descendant, including beyond a list page, wit
   slice(outside.id);
   const children = Array.from({ length: 21 }, () => slice(parent.id));
   const child = children.at(-1);
-  call("verify_add_result", { id: parent.id, finding: "Pass", verdict: "pass", ac_ids: ["AC-1"] }, "tech_lead");
-  call("verify_add_result", { id: child.id, finding: "Broken export", verdict: "fail", ac_ids: ["AC-1"] }, "qa_engineer");
-  call("visual_add_review", { id: child.id, finding: "Clipped heading", verdict: "needs_fix_now" }, "ui_ux_designer");
-  call("implement_add_report", { id: child.id, summary: "Delivered" }, "developer");
+  call("verify_add_result", { id: parent.id, reports: [{ finding: "Pass", verdict: "pass", ac_ids: ["AC-1"] }] }, "tech_lead");
+  call("verify_add_result", { id: child.id, reports: [{ finding: "Broken export", verdict: "fail", ac_ids: ["AC-1"] }] }, "qa_engineer");
+  call("visual_add_review", { id: child.id, reports: [{ finding: "Clipped heading", verdict: "needs_fix_now" }] }, "ui_ux_designer");
+  call("implement_add_report", { id: child.id, reports: [{ summary: "Delivered" }] }, "developer");
   call("coordinate_transition_task", { id: child.id, to: "blocked", reason: "Needs sample input" });
   const status = id => call("common_get_status", { id }, "qa_engineer");
   const report = status(scr.id);
@@ -147,7 +190,7 @@ test("stable criterion IDs survive reorder, wording changes, removal and replace
   const [a, b] = criteria.map(({ id, text }) => ({ id, text }));
   const set = entries => call("define_set_criteria", { id, criteria: entries }).criteria;
   const get = () => call("common_get", { id, parts: ["coverage"] }).coverage;
-  const qa = args => call("verify_add_result", { id, finding: "Checked export", verdict: "pass", ...args }, "qa_engineer");
+  const qa = args => call("verify_add_result", { id, reports: [{ finding: "Checked export", verdict: "pass", ...args }] }, "qa_engineer");
   qa({ ac_ids: [a.id, b.id], evidence: "tests.log" });
   expect(set([b, a]).map(c => [c.id, c.revision])).toEqual([["AC-2", 1], ["AC-1", 1]]);
   expect(get()[0].reviewers.qa_engineer).toEqual({ finding_id: "F-1", verdict: "pass", evidence: "tests.log" });
@@ -169,12 +212,12 @@ test("stable criterion IDs survive reorder, wording changes, removal and replace
 
 test("exploratory failures survive unrelated passes; only a linked retest resolves the original finding", () => {
   const { id } = create({ ...task, criteria: [{ text: "Produces CSV" }, { text: "Quotes cells" }] });
-  const result = (args, agent = "qa_engineer") => call("verify_add_result", { id, finding: "Checked", verdict: "pass", ...args }, agent);
+  const result = (args, agent = "qa_engineer") => call("verify_add_result", { id, reports: [{ finding: "Checked", verdict: "pass", ...args }] }, agent);
   const status = () => call("common_get_status", { id }, "developer");
   result({ ac_ids: ["AC-1", "AC-2"], verdict: "fail" });
   result({ ac_ids: ["AC-1"], evidence: "lead.log" }, "tech_lead");
   expect(status().coverage[0].reviewers).toMatchObject({ qa_engineer: { verdict: "fail" }, tech_lead: { verdict: "pass" } });
-  expect(result({ verdict: "unverified", finding: "Existing Unicode import looks wrong" }).finding_id).toBe("F-3");
+  expect(result({ verdict: "unverified", finding: "Existing Unicode import looks wrong" }).finding_ids).toEqual(["F-3"]);
   result({ ac_ids: [] });
   expect(status().outstanding_findings.map(f => f.id)).toEqual(["F-1", "F-3"]);
   for (const [args, agent] of [[{ retest_of: "F-1" }, "tech_lead"], [{ retest_of: "F-99" }], [{ retest_of: "F-1", ac_ids: ["AC-1"] }]]) {
@@ -210,7 +253,7 @@ test("mini verification accepts Tech Lead coverage, but still reports an unrelat
   const move = to => call("coordinate_transition_task", { id, to }, "product_manager", "mini");
   for (const state of ["pre_task_sync", "ready", "in_progress", "in_verification"]) move(state);
   expect(status()).toMatchObject({ next_stage: "post_task_sync", can_advance: true, outstanding_findings: [] });
-  call("verify_add_result", { id, verdict: "fail", finding: "Regression" }, "qa_engineer");
+  call("verify_add_result", { id, reports: [{ verdict: "fail", finding: "Regression" }] }, "qa_engineer");
   expect(status().blockers).toEqual([{ owner: "qa_engineer", action: "Retest F-2 (fail): Regression" }]);
   expect(() => move("post_task_sync")).toThrow(/Retest F-2/);
   call("coordinate_transition_task", { id, to: "blocked", reason: "Waiting for sample input" });
@@ -236,7 +279,7 @@ test.each(["investigation", "spec"])("%s work does not need an implementation re
 
 test("validator rejects inconsistent stable IDs, future revisions, dangling citations and invalid retest history", () => {
   const { id, path: relative } = create({ ...task, criteria: [{ text: "Readable" }] });
-  call("verify_add_result", { id, finding: "Checked", verdict: "pass", ac_ids: ["AC-1"] }, "tech_lead");
+  call("verify_add_result", { id, reports: [{ finding: "Checked", verdict: "pass", ac_ids: ["AC-1"] }] }, "tech_lead");
   const original = readWork(dir, id);
   for (const corrupt of [
     item => item.criteria.push(item.criteria[0]), item => { item.verification[0].id = "F-2"; },
@@ -289,10 +332,10 @@ test("get_status previews exactly the missing forward gates through a full compl
   advance("ready");
   advance("in_progress");
   expectBlocked(/implementation report/);
-  call("implement_add_report", { id, summary: "JSON export complete" }, "developer");
+  call("implement_add_report", { id, reports: [{ summary: "JSON export complete" }] }, "developer");
   advance("in_verification");
   expectBlocked(/AC-1/);
-  const check = (agent, args) => call("verify_add_result", { id, finding: "Export", verdict: "pass", ...args }, agent);
+  const check = (agent, args) => call("verify_add_result", { id, reports: [{ finding: "Export", verdict: "pass", ...args }] }, agent);
   check("tech_lead", { ac_ids: ["AC-1"] });
   expectBlocked(/passing verification result/);
   check("qa_engineer", { finding: "Non-AC regression suite passed" });
@@ -319,8 +362,8 @@ test("get_status previews exactly the missing forward gates through a full compl
 function supplyDeliveryEvidence(id) {
   call("define_update_brief", { id, objective: "Export all entries" });
   call("define_set_criteria", { id, criteria: [{ text: "Preserve order" }] });
-  call("implement_add_report", { id, summary: "Implemented" }, "developer");
-  call("verify_add_result", { id, finding: "Ordered", verdict: "pass", ac_ids: ["AC-1"], evidence: "test.log" }, "tech_lead");
+  call("implement_add_report", { id, reports: [{ summary: "Implemented" }] }, "developer");
+  call("verify_add_result", { id, reports: [{ finding: "Ordered", verdict: "pass", ac_ids: ["AC-1"], evidence: "test.log" }] }, "tech_lead");
   for (const [index, stage] of ["pre_task_sync", "post_task_sync"].entries()) {
     const relative = `tasks/discussions/roundtables/ROUNDTABLE-00${index + 1}.md`;
     fs.mkdirSync(path.dirname(path.join(dir, relative)), { recursive: true });
@@ -369,10 +412,11 @@ test("separate updates preserve prose and attributed evidence, references link o
   call("define_set_criteria", { id, criteria: [{ text: "Keep headers" }] }, "business_analyst");
   call("design_set_technical_plan", { id, text: "Stream" }, "technical_architect");
   call("coordinate_set_execution_plan", { id, text: "Build then test" }, "workflow_runner");
-  call("implement_add_report", { id, summary: "CSV ready" }, "developer");
-  call("verify_add_result", { id, finding: "Missing header", verdict: "fail" }, "qa_engineer");
-  call("verify_add_result", { id, finding: "Header present", verdict: "pass", evidence: "test.log" }, "qa_engineer");
-  call("visual_add_review", { id, finding: "Readable", verdict: "good" }, "ui_ux_designer");
+  call("implement_add_report", { id, reports: [{ summary: "CSV ready" }] }, "developer");
+  call("verify_add_result", { id, reports: [
+    { finding: "Missing header", verdict: "fail" }, { finding: "Header present", verdict: "pass", evidence: "test.log" }
+  ] }, "qa_engineer");
+  call("visual_add_review", { id, reports: [{ finding: "Readable", verdict: "good" }] }, "ui_ux_designer");
   call("decision_record", { id, decision: "Use CSV", reason: "PO request", decided_by: "Product Owner" }, "business_analyst");
   for (let i = 0; i < 2; i++) call("common_add_reference", { id, path: "discussions/table.md" });
   call("common_add_note", { id, text: "reviewed" }, "roundtable_host");

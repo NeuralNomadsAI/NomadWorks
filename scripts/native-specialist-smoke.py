@@ -61,8 +61,8 @@ class Model(http.server.BaseHTTPRequestHandler):
                     assert all("Reviewed by " + speaker in results[-1] for speaker in ("qa_engineer", "tech_lead"))
                     calls = [("nomadworks_roundtable_host", {"id": table_id, "summary": "# Export label\n\nBoth specialists reviewed the export label. Neither added a concern in round two."})]
         elif role == "pma" and n == 1:
-            calls = [("nomadworks_work_define_create", {"kind": "task", "title": "Review demo", "complexity": "complex",
-                                                        "track": "technical", "slice": "qa"})]
+            args = {"kind": "task", "title": "Review demo", "complexity": "complex", "track": "technical", "slice": "qa"}
+            calls = [("execute", {"code": f"return await tools.nomadworks_work_define_create({json.dumps(args)})"})]
         elif role == "pma" and n == 2:
             calls = [("subagent", {"agent":"workflow_runner", "description":"Review demo", "prompt":"Task ID: TASK-001\nGet QA and Tech Lead reviews."})]
         elif role == "runner" and n == 1:

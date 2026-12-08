@@ -14,13 +14,19 @@ const root = fileURLToPath(new URL("../../", import.meta.url));
 export function recordedToolCalls(part, agent, session) {
   const common = { agent, session, at: part.time.ran ?? part.time.created };
   const nested = part.name === "execute" ? part.state.metadata?.toolCalls ?? [] : [];
-  const calls = [{ name: part.name, status: part.state.status, input: part.state.input },
+  // Code Mode can complete the wrapper normally but flag a failed program,
+  // including lookup errors before any nested call was made.
+  const programFailed = part.name === "execute" && part.state.metadata?.error === true;
+  const status = programFailed ? "error" : part.state.status;
+  const text = () => (part.state.content ?? []).filter(p => p.type === "text").map(p => p.text).join("\n");
+  const error = part.state.error?.message || (programFailed ? text() : undefined);
+  const calls = [{ name: part.name, status, input: part.state.input, ...(error && { error }) },
     ...nested.map(call => ({ name: call.tool, status: call.status, input: call.input ?? {} }))];
   return calls.map(call => {
     // A batch has one combined return value; don't attribute it to one tool.
     if (call.name === "nomadworks_validate" && call.status === "completed" &&
-        part.state.status === "completed" && nested.length <= 1) {
-      call.result = part.state.content.filter(p => p.type === "text").map(p => p.text).join("\n");
+        status === "completed" && nested.length <= 1) {
+      call.result = text();
     }
     return { ...common, ...call };
   });

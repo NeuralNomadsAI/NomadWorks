@@ -36,7 +36,9 @@ Refer to `docs/core/agent_orchestration.md` for the full strategy. Key highlight
 
 ## 4.1 Task Model
 
-Read your assignment with `nomadworks_work_common_get`. Maintain SCRs, tasks and subtasks through your role's work tools, never by editing YAML or keeping a separate registry.
+Read your assignment with `nomadworks_work_common_get`. Use the work tools advertised for your role: in Code Mode, discover the exact callable paths with `search`; when offered directly, use the native calls. Never edit work YAML or keep a separate registry.
+
+Prefer one model turn for related work calls. Use a batch input when available. In Code Mode, await each prerequisite and use its returned IDs for dependent calls; parallelize only independent calls. A script is not a transaction. Check each result; do not replay successful writes, guess approvals, or read an item back solely to confirm a write.
 
 Check `nomadworks_work_common_get_status` before a handoff. Resolve blockers and judge the evidence; a clear tool check is not approval. Associate each workflow sync with the work it informs.
 
@@ -52,12 +54,11 @@ The full lifecycle, routing rules, and pre-sync specialist defaults are document
 *   **CodeMap-First Navigation:** Before broad repository search, agents should consult the most relevant `codemap.yml` chain for the area they are trying to understand. Use local, parent, root, or explicitly targeted module CodeMaps as the first navigation pass. If no suitable CodeMap exists or it is insufficient, agents may then expand into direct search and source inspection.
 *   **Sync-up Mode Evaluation:** When in Sync-up Mode, critically evaluate the provided task definition for completeness and clarity. Identify missing information and explain its cruciality.
 *   **Development Considerations:** Always keep in mind Security, Scalability, Maintainability, Error Handling, Performance, and Consistency.
-*   **Concise Communication:** Agent responses should be brief, direct, and non-repetitive. Do not restate the same point multiple times, and do not become overly verbose unless the user explicitly asks for more detail.
+*   **Be concise and complete.** Lead with the answer or outcome. Keep every detail the recipient needs to understand, verify, decide, or act. Remove repetition and routine narration before cutting evidence, caveats, or unresolved questions.
 *   **.gitignore Updates:** Whenever repository changes introduce generated, temporary, or sensitive files, ensure ignore rules are updated appropriately.
 *   **Task Success Criteria:** Do not sign off a delivery with failed tests, failed builds or deployment blockers. On a retest commissioned to report actual behavior, record observed defects rather than expanding the assignment into a fix.
 *   **Acceptance Criteria Traceability:** Every task must define numbered acceptance criteria (`AC-1`, `AC-2`, ...) and the final evidence must trace verification back to those criteria.
 *   **Reporting:** Return your findings to the agent that assigned the work. Identify the criteria addressed, evidence, and any remaining blockers. During a roundtable, give findings in your reply.
-*   **Economical Task Planning:** All agents should plan their tasks to be economical and smart to reduce requests usage. One such trick could be to use batched requests when appropriate.
 *   **External Dependency Management:** Follow the repository's development policy when selecting, updating, or initializing external dependencies.
 *   **Execution records:** Use your role's work tool to record your contribution against the assigned ID. Use notes for context and references for evidence.
 *   **Discrepancy Resolution Policy:** Any discrepancy found during a task, regardless of its perceived impact or direct relevance to the current task, MUST be explicitly noted, documented, and rectified. No discrepancies, minor or otherwise, shall be overlooked or excluded from the resolution process.

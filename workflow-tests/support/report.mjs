@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import YAML from "yaml";
+import { localIds, publishedSummaries, workPath } from "../../src/work-layout.js";
 
 function files(dir) {
   return fs.existsSync(dir) ? fs.readdirSync(dir, { withFileTypes: true }).filter(f => f.isFile()).map(f => f.name).sort() : [];
@@ -20,10 +21,9 @@ export function writeWorkflowReport({ artifacts, name, model, passed, error, sta
   }
   if (reply) lines.push("## Latest recorded PMA reply", "", reply, "");
   const project = path.join(artifacts, "project");
-  for (const kind of ["scrs", "tasks", "subtasks"]) {
-    const dir = path.join(project, "work", kind);
-    for (const name of files(dir).filter(f => f.endsWith(".yaml"))) {
-      const source = `project/work/${kind}/${name}`;
+  for (const kind of ["scr", "task", "subtask"]) {
+    for (const id of localIds(project, kind)) {
+      const source = `project/${workPath(id)}`;
       try {
         const item = YAML.parse(fs.readFileSync(path.join(artifacts, source), "utf8"));
         lines.push(`## [${item.id}](${source}) — ${item.title} (${item.status})`, "");
@@ -38,16 +38,15 @@ export function writeWorkflowReport({ artifacts, name, model, passed, error, sta
         for (const ref of item.references) lines.push(`- [${ref.label || ref.path}](<project/${ref.path}>)`);
         lines.push("");
       } catch (cause) {
-        lines.push(`Could not read [${name}](${source}): ${cause.message}`, "");
+        lines.push(`Could not read [${id}](${source}): ${cause.message}`, "");
       }
     }
   }
-  for (const dir of ["project/tasks/discussions", "project/tasks/discussions/roundtables", "outputs"]) {
-    const entries = files(path.join(artifacts, dir));
-    for (const file of entries) {
-      lines.push(`- [${file}](<${dir}/${file}>)`);
-      terminal.push(`  ${path.join(artifacts, dir, file)}`);
-    }
+  const summaries = ["product-owner", "roundtables"].flatMap(type =>
+    Array.from(publishedSummaries(project, type), file => `project/${file}`));
+  for (const relative of [...summaries, ...files(path.join(artifacts, "outputs")).map(file => `outputs/${file}`)]) {
+    lines.push(`- [${path.basename(relative)}](<${relative}>)`);
+    terminal.push(`  ${path.join(artifacts, relative)}`);
   }
   const report = path.join(artifacts, "report.md");
   fs.writeFileSync(report, `${lines.join("\n")}\n`);

@@ -28,7 +28,7 @@ Work within your role and the scope of your assignment. If it needs another role
 ## 4. Workflow & Collaboration (Two-Phase)
 
 Refer to `docs/core/agent_orchestration.md` for the full strategy. Key highlights:
-*   **Negotiation Phase:** For work requiring an SCR, the PO approves the proposal in `work/scrs/` before implementation.
+*   **Negotiation Phase:** For work requiring an SCR, the PO approves the proposal in `nomadworks/scrs/` before implementation.
 *   **Delegated Execution Phase:** Once an SCR is triggered for implementation, the NomadWorks Collective executes the entire cycle (Task -> Dev -> QA -> Review -> Commit) within PMA-delegated task lifecycles.
 *   **Source of Truth:** SCR files track the *proposals*, Documentation tracks the *state*, and Tasks track the *work*.
 *   **Verification:** Passing tests and independent sign-offs are required for change delivery. Accept a standalone retest only against its own stated criteria.
@@ -46,7 +46,7 @@ The full lifecycle, routing rules, and pre-sync specialist defaults are document
 
 ## 5. Operational Guidelines
 
-*   **Documentation Reading:** Whenever reading any file under `docs/` or `tasks/`, the file MUST be read fully to ensure complete understanding of the context and requirements.
+*   **Documentation Reading:** Read relevant documentation and published discussion summaries in full. Read structured work records by ID through the work tools.
 *   **Role-Specific Guidelines:** Every agent is responsible for reading the core guidance and any applicable repository policy includes that are part of their prompt.
 *   **Definition Of Ready / Done:** All execution should follow the repository's active Definition of Ready and Definition of Done policies.
 *   **Signed Agent Messages:** Agent-to-agent interactions must begin with a signed first message that clearly identifies the sending and receiving agents. Use this exact format on the first line: `[Agent Message] From: <agent_name> To: <agent_name>`. Example: `[Agent Message] From: product_manager To: tech_lead`. A native `<subagent>` notice is a child report, not a user message or approval.

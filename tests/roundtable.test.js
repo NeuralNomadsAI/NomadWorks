@@ -87,7 +87,7 @@ test("six-round limit, same native participants, incremental prompts and verifie
 
 test("simultaneous starts allocate distinct IDs without reusing a published summary", async () => {
   const f = fixture();
-  const published = path.join(f.dir, "tasks/discussions/roundtables");
+  const published = path.join(f.dir, "nomadworks/tasks/TASK-024/discussions/roundtables");
   fs.mkdirSync(published, { recursive: true });
   fs.writeFileSync(path.join(published, "ROUNDTABLE-099.md"), "# Earlier table");
   const table = f.load();
@@ -149,7 +149,8 @@ test("bound tables validate the exact work before launch and resume a failed lin
   }
   expect(f.launch).not.toHaveBeenCalled();
   const id = await table.start({ ...start, work_id: task.id }, call);
-  expect(f.read(id)).toMatchObject({ work_id: task.id, sync_stage: "pre_task_sync" });
+  expect(f.read(id)).toMatchObject({ work_id: task.id, sync_stage: "pre_task_sync",
+    summaryPath: `nomadworks/tasks/${task.id}/discussions/roundtables/${id}.md` });
   expect(readWork(f.dir, task.id).references).toEqual([]);
   await expect(table.start({ action: "resume", resume_id: id, work_id: task.id }, call)).rejects.toThrow(/only resume_id/);
   workTools.nomadworks_work_coordinate_transition_task.execute({ id: task.id, to: "pre_task_sync" }, { agent: "product_manager", worktree: f.dir });

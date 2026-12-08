@@ -39,6 +39,7 @@ When PMA initializes the repository, NomadWorks creates:
 - `.nomadworks/generated/agents/README.md`
 - `.nomadworks/generated/policies/README.md`
 - `codemap.yml`
+- Root `.gitignore` entries for `.nomadworks/runtime/` and `nomadworks/**/evidence/`. Initialization preserves existing rules. Work records and published discussions under `nomadworks/` remain trackable.
 
 ## 4. Configure NomadWorks
 

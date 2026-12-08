@@ -186,7 +186,7 @@ def run(tmp, model):
         assert subscribed.wait(5), "No live event connection"
         api(f"session/{pma}/prompt", {"text": "Start the review."})
         if model.roundtable:
-            summary = project / "tasks/discussions/roundtables/ROUNDTABLE-001.md"
+            summary = project / "nomadworks/discussions/roundtables/ROUNDTABLE-001.md"
             interrupted = model.interrupt_qa or model.interrupt_host
             if interrupted:
                 eventually(lambda: attempts.get("qa") == 2, "last turn in progress")

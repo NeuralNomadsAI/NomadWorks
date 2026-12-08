@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import YAML from "yaml";
 import { model, modelName, startService } from "./opencode.mjs";
 import { writeWorkflowReport } from "./report.mjs";
+import { localIds, workPath } from "../../src/work-layout.js";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 
@@ -78,9 +79,8 @@ export async function startWorkflow(t, { fixture, teamMode = "mini", initialized
   let checkpoint = 0;
 
   function items(kind) {
-    const dir = path.join(project, "work", kind);
-    return fs.existsSync(dir) ? fs.readdirSync(dir).filter(n => n.endsWith(".yaml"))
-      .map(n => YAML.parse(fs.readFileSync(path.join(dir, n), "utf8"))) : [];
+    return Array.from(localIds(project, kind.slice(0, -1)), id =>
+      YAML.parse(fs.readFileSync(path.join(project, workPath(id)), "utf8")));
   }
 
   async function trace(sessions) {

@@ -1,25 +1,14 @@
 import fs from "node:fs";
 import path from "node:path";
-import { randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import YAML from "yaml";
-import { idKind, ids, kinds, validateWork } from "./work-schema.js";
+import { kinds, validateWork } from "./work-schema.js";
+import { directory, localIds, siblingIds, workPath, workFolder } from "./work-layout.js";
 import { replaceCriteria } from "./work-verification.js";
 
-const directories = { scr: "scrs", task: "tasks", subtask: "subtasks" };
-function directory(root, kind, create = false) {
-  let dir = root;
-  for (const part of ["work", directories[kind]]) {
-    dir = path.join(dir, part);
-    if (create) fs.mkdirSync(dir, { recursive: true });
-    const stat = fs.lstatSync(dir, { throwIfNoEntry: false });
-    if (stat && !stat.isDirectory()) throw new Error(`Expected a work directory, not a file or symlink: ${dir}`);
-  }
-  return dir;
-}
-
 function itemPath(root, id) {
-  return path.join(directory(root, idKind(id)), `${id}.yaml`);
+  directory(root, workFolder(id));
+  return path.join(root, workPath(id));
 }
 
 export function readWork(root, id) {
@@ -38,27 +27,10 @@ export function readWork(root, id) {
   }
 }
 
-export function* localIds(root, kind, prefix = "", onInvalid) {
-  const dir = directory(root, kind);
-  if (!fs.existsSync(dir)) return;
-  const valid = new RegExp(ids[kind].pattern);
-  for (const name of fs.readdirSync(dir)) {
-    if (!name.startsWith(prefix) || !name.endsWith(".yaml")) continue;
-    const id = name.slice(0, -5);
-    if (!valid.test(id)) {
-      const error = new Error(`Unexpected work file: ${path.join(dir, name)}`);
-      if (!onInvalid) throw error;
-      onInvalid(id, error);
-      continue;
-    }
-    yield id;
-  }
-}
-
 // Only allocation looks outside the caller's checkout. Filenames encode the
 // sequence, so visiting refs needs no checkouts, history walk or blob reads.
-function* visibleIds(root, kind) {
-  yield* localIds(root, kind);
+function* visibleIds(root, kind, parent) {
+  yield* siblingIds(root, kind, parent);
   if (!fs.existsSync(path.join(root, ".git"))) return;
   const git = (...args) => execFileSync("git", args, {
     cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 64 * 1024 * 1024
@@ -68,15 +40,13 @@ function* visibleIds(root, kind) {
     if (field.startsWith("HEAD ") && !/^HEAD 0+$/.test(field)) tips.add(field.slice(5));
     if (field.startsWith("worktree ")) {
       const checkout = field.slice(9);
-      if (checkout !== root && fs.existsSync(checkout)) yield* localIds(checkout, kind);
+      if (checkout !== root && fs.existsSync(checkout)) yield* siblingIds(checkout, kind, parent);
     }
   }
-  const dir = `work/${directories[kind]}/`;
-  const valid = new RegExp(ids[kind].pattern);
+  const dir = `${parent ? workFolder(parent) : "nomadworks"}/${kind}s/`;
   for (const tip of tips) {
-    for (const filename of git("ls-tree", "-z", "--name-only", tip, dir).split("\0")) {
-      const id = filename.slice(dir.length, -5);
-      if (filename.endsWith(".yaml") && valid.test(id)) yield id;
+    for (const folder of git("ls-tree", "-d", "-z", "--name-only", tip, dir).split("\0")) {
+      if (folder.startsWith(dir)) yield folder.slice(dir.length);
     }
   }
 }
@@ -84,7 +54,7 @@ function* visibleIds(root, kind) {
 export function summary(item) {
   const { id, kind, title, status, parent_id, assigned_to, complexity, track, slice } = item;
   return { id, kind, title, status, parent_id, assigned_to, complexity, track, slice,
-    path: `work/${directories[kind]}/${id}.yaml` };
+    path: workPath(id) };
 }
 
 export function createWork(root, args) {
@@ -95,7 +65,7 @@ export function createWork(root, args) {
   if (kind === "scr" && parent) throw new Error("An SCR has no parent.");
   const prefix = parent ? `${parent.id}${kind === "subtask" ? "." : "-T"}` : `${kind.toUpperCase()}-`;
   let highest = 0n;
-  for (const candidate of visibleIds(root, kind)) {
+  for (const candidate of visibleIds(root, kind, parent_id)) {
     if (!candidate.startsWith(prefix)) continue;
     const suffix = candidate.slice(prefix.length);
     const match = /^(?:\d{4}-\d{2}-\d{2}-)?(\d+)$/.exec(suffix);
@@ -115,13 +85,15 @@ export function createWork(root, args) {
       slice: args.slice, blocked_from: null, pma_disposition: null });
   } else if (args.complexity || args.track || args.slice) throw new Error("Routing is for tasks and subtasks.");
   validateWork(item, id);
-  const dir = directory(root, kind, true);
-  const tmp = path.join(dir, `.${randomUUID()}.tmp`);
+  const collection = directory(root, path.posix.dirname(workFolder(id)), true);
+  // Publish the complete folder in one rename. A concurrent creator cannot
+  // replace a nonempty folder and readers cannot observe half a record.
+  const tmp = fs.mkdtempSync(path.join(root, "nomadworks", ".create-"));
   try {
-    fs.writeFileSync(tmp, YAML.stringify(item), { flag: "wx" });
-    fs.linkSync(tmp, itemPath(root, id)); // publish complete file; never overwrite an occupied ID
+    fs.writeFileSync(path.join(tmp, `${kind}.yaml`), YAML.stringify(item), { flag: "wx" });
+    fs.renameSync(tmp, path.join(collection, id));
   } finally {
-    fs.rmSync(tmp, { force: true });
+    fs.rmSync(tmp, { force: true, recursive: true });
   }
   return { ...summary(item), criteria: item.criteria };
 }

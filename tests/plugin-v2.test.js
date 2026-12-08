@@ -166,6 +166,52 @@ test("bundled specialist prompts only name work tools available to that role", a
   }
 });
 
+test("init preserves existing ignore rules and keeps only runtime and evidence out of Git", async () => {
+  const f = await fixture();
+  const file = path.join(f.directory, ".gitignore");
+  fs.writeFileSync(file, "# project rules\r\nbuild/");
+  const init = () => f.execute("nomadworks_init", { team_mode: "mini" });
+  await init();
+  await init();
+  expect(fs.readFileSync(file, "utf8")).toBe("# project rules\r\nbuild/\r\n.nomadworks/runtime/\r\nnomadworks/**/evidence/\r\n");
+  const git = (...args) => execFileSync("git", args, { cwd: f.directory, encoding: "utf8" });
+  git("init", "-q");
+  const tracked = ["nomadworks/tasks/TASK-001/task.yaml",
+    "nomadworks/scrs/SCR-001/tasks/SCR-001-T01/subtasks/SCR-001-T01.01/subtask.yaml",
+    "nomadworks/tasks/TASK-001/discussions/product-owner/DISCUSSION-001-foo.md",
+    "src/evidence/input.txt", ".nomadworks/nomadworks.yaml"];
+  const ignored = [".nomadworks/runtime/state", ...tracked.slice(0, 2).map(p => `${path.posix.dirname(p)}/evidence/output.log`)];
+  expect(git("check-ignore", "--no-index", ...tracked, ...ignored).trim().split("\n")).toEqual(ignored);
+});
+
+test.each(["start", "stop", "reopen"])("publishes an owned discussion with the same ID and a work reference (bind at %s)", async when => {
+  const f = await fixture("full");
+  const owner = JSON.parse((await f.execute("nomadworks_work_define_create", { kind: "scr", title: "Export" })).content);
+  const id = "DISCUSSION-001";
+  const filename = `${id}-export.md`;
+  const original = path.join(f.directory, "nomadworks/discussions/product-owner", filename);
+  const relative = `nomadworks/scrs/${owner.id}/discussions/product-owner/${filename}`;
+  const target = path.join(f.directory, relative);
+  if (when === "reopen") {
+    fs.mkdirSync(path.dirname(original), { recursive: true });
+    fs.writeFileSync(original, "# Existing published summary");
+  }
+  const start = when === "reopen" ? { existing_discussion_id: id } : { title: "Export" };
+  f.messages.set("pma", [{ id: "user", type: "user", text: "Export data" }]);
+  await f.execute("nomadworks_start_discussion", { ...start, previous_message_count: when === "reopen" ? 0 : 1,
+    ...(when !== "stop" && { work_id: owner.id }) });
+  const stop = await f.execute("nomadworks_stop_discussion", when === "stop" ? { work_id: owner.id } : {});
+  expect(stop.content).toContain(relative);
+  expect(f.messages.get("child-1")[0].text).toContain(`[${owner.id}](../../scr.yaml)`);
+  fs.writeFileSync(target, `Agreed. See [${owner.id}](../../scr.yaml).`);
+  await f.emit("session.execution.succeeded", { sessionID: "child-1" });
+  const item = JSON.parse((await f.execute("nomadworks_work_common_get", { id: owner.id, parts: ["references"] })).content);
+  expect(item.references.map(ref => ref.path)).toEqual([relative]);
+  if (when === "reopen") expect(fs.readFileSync(original, "utf8")).toContain(path.relative(path.dirname(original), target));
+  const reopened = await f.execute("nomadworks_start_discussion", { existing_discussion_id: id, previous_message_count: 0 });
+  expect(reopened.content).toContain(`Final Summary Target: ${relative}`);
+});
+
 test("npm package registers the canonical help for every tool and every input property", async () => {
   const root = fileURLToPath(new URL("../", import.meta.url));
   const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "nomadworks-packed-help-"));
@@ -251,11 +297,11 @@ test("group prefixes filter the model catalog and are enforced at execution", as
   const args = { kind: "scr", title: "Export history" };
   await expect(f.execute(prefix + "define_create", args, "technical_architect")).rejects.toThrow(/Only PMA or BA/);
   const scr = JSON.parse((await f.execute(prefix + "define_create", args, "business_analyst")).content);
-  expect(scr.path).toBe("work/scrs/SCR-001.yaml");
+  expect(scr.path).toBe("nomadworks/scrs/SCR-001/scr.yaml");
   const task = JSON.parse((await f.execute(prefix + "define_create", { kind: "task", title: "Write CSV", parent_id: scr.id,
     complexity: "standard", track: "technical", slice: "logic" }, "technical_architect")).content);
   expect(task.id).toBe("SCR-001-T01");
-  await f.execute(prefix + "common_add_reference", { id: task.id, path: "tasks/discussions/roundtables/ROUNDTABLE-001.md" });
+  await f.execute(prefix + "common_add_reference", { id: task.id, path: "nomadworks/discussions/roundtables/ROUNDTABLE-001.md" });
   expect((await f.execute(prefix + "common_get", { id: task.id, parts: ["references"] })).content).toContain("ROUNDTABLE-001");
 });
 
@@ -318,7 +364,7 @@ test.each(["mini", "full"])("describes lineage timing without agent configuratio
 test.each(["summary", "active transcript", "archived transcript", "registry"])("allocates above the highest ID in the %s, independent of title", async source => {
   const f = await fixture("mini");
   const file = {
-    summary: "tasks/discussions/DISCUSSION-099-other-title.md",
+    summary: "nomadworks/tasks/TASK-090/discussions/product-owner/DISCUSSION-099-other-title.md",
     "active transcript": ".nomadworks/runtime/discussions/DISCUSSION-099-transcript.md",
     "archived transcript": ".nomadworks/runtime/discussions/archive/DISCUSSION-099-transcript-2.md",
     registry: ".nomadworks/runtime/discussions.json"
@@ -327,12 +373,12 @@ test.each(["summary", "active transcript", "archived transcript", "registry"])("
   fs.mkdirSync(path.dirname(target), { recursive: true });
   fs.writeFileSync(target, source === "registry" ? JSON.stringify({ active: { other: { id: "DISCUSSION-099" } } }) : "prior");
   const start = await f.execute("nomadworks_start_discussion", { title: "New topic", previous_message_count: 0 });
-  expect(start.content).toContain("tasks/discussions/DISCUSSION-100-new-topic.md");
+  expect(start.content).toContain("nomadworks/discussions/product-owner/DISCUSSION-100-new-topic.md");
 });
 
 test("refuses to reopen an ambiguous legacy ID", async () => {
   const f = await fixture("mini");
-  const dir = path.join(f.directory, "tasks/discussions");
+  const dir = path.join(f.directory, "nomadworks/discussions/product-owner");
   fs.mkdirSync(dir, { recursive: true });
   for (const title of ["first", "second"]) fs.writeFileSync(path.join(dir, `DISCUSSION-001-${title}.md`), title);
   const result = await f.execute("nomadworks_start_discussion", { existing_discussion_id: "DISCUSSION-001", previous_message_count: 0 });
@@ -343,7 +389,7 @@ test("refuses to reopen an ambiguous legacy ID", async () => {
 test.each([false, true])("stopping an empty discussion cleans it up without summarizing (reopened: %s)", async reopened => {
   const f = await fixture("mini");
   const id = "DISCUSSION-001";
-  const summary = path.join(f.directory, "tasks/discussions", `${id}-empty.md`);
+  const summary = path.join(f.directory, "nomadworks/discussions/product-owner", `${id}-empty.md`);
   const runtime = path.join(f.directory, ".nomadworks/runtime/discussions");
   fs.mkdirSync(runtime, { recursive: true });
   if (reopened) {
@@ -401,7 +447,7 @@ test("backfills, records completed discussion text once, and only archives a ver
   const missing = await f.execute("nomadworks_stop_discussion", {});
   await turn();
   expect(missing.content).toContain("Summary requested");
-  expect(missing.content).toContain("Target path: tasks/discussions/DISCUSSION-001-test-discussion.md");
+  expect(missing.content).toContain("Target path: nomadworks/discussions/product-owner/DISCUSSION-001-test-discussion.md");
   expect(missing.content).toContain("Status: In progress. You’ll receive an update in this session");
   expect(missing.content).toContain("If your next step depends on the summary, you can wait for that update.");
   expect(f.sessions.get("child-1").parentID).toBe("pma");
@@ -421,7 +467,7 @@ test("backfills, records completed discussion text once, and only archives a ver
   fs.mkdirSync(archive, { recursive: true });
   const previous = path.join(archive, path.basename(transcript));
   fs.writeFileSync(previous, "Earlier archived transcript");
-  fs.writeFileSync(path.join(f.directory, "tasks/discussions/DISCUSSION-001-test-discussion.md"), "Verified summary");
+  fs.writeFileSync(path.join(f.directory, "nomadworks/discussions/product-owner/DISCUSSION-001-test-discussion.md"), "Verified summary");
   expect(close.content).toContain("Summary requested");
   await f.emit("session.execution.succeeded", { sessionID: summarizer.id });
   expect(f.ctx.session.wait).not.toHaveBeenCalled();

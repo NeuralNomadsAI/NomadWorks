@@ -16,7 +16,7 @@ Use this hierarchy from broadest to most specific:
 2. `docs/domains/`: Stable product-area truth.
 3. `docs/features/`: Specific capability truth.
 4. `docs/architecture/`: Technical design and system patterns.
-5. `work/scrs/`: SCR history from proposal through implementation.
+5. `nomadworks/`: Workflow records and published discussions.
 6. `docs/core/`: Workflow rules, operational guidance, and agent instructions.
 7. `docs/setup/` and `docs/guides/`: Operator-facing setup and usage documentation.
 
@@ -107,9 +107,11 @@ This directory holds technical design, patterns, contracts, and cross-cutting en
 
 Do not use it for product behavior specifications unless the content is primarily technical.
 
-### `work/scrs/`
+### `nomadworks/`
 
-Each SCR stays at `work/scrs/<id>.yaml` through review, approval, and implementation. A status change does not move the record.
+An SCR stays at `nomadworks/scrs/<id>/scr.yaml`. Its tasks live in `tasks/<task-id>/task.yaml` beneath that SCR. Standalone tasks start at `nomadworks/tasks/<task-id>/task.yaml`. In both cases, subtasks live beneath their task at `subtasks/<subtask-id>/subtask.yaml`. A status change never moves a record.
+
+An owner's `discussions/product-owner/` and `discussions/roundtables/` hold published summaries. Unbound discussions use the same two folders under `nomadworks/discussions/`. Screenshots, logs and other raw evidence go in `evidence/` beside the relevant record and are Git-ignored. Record the finding, verdict and repository-relative evidence path in the work record.
 
 SCRs are not the steady-state source of truth. Once a change is implemented, the steady-state docs in `docs/product/`, `docs/domains/`, `docs/features/`, and `docs/architecture/` must reflect the final result.
 

@@ -98,7 +98,7 @@ nomadworks_work_implement_add_report:
     id: *id
     reports: One or more implementation entries from this pass, in order.
     reports[].summary: Changes delivered and checks performed.
-    reports[].evidence: &evidence Relevant output or repository-relative evidence paths.
+    reports[].evidence: &evidence Observed result or repository-relative path to a log or screenshot in evidence/ beside this work record. Raw attachments are Git-ignored.
 
 nomadworks_work_verify_add_result:
   description: Submit one reviewer's findings for one work item in a single call. All entries are saved or none are. Returns the work summary, report_count and finding_ids in submission order.

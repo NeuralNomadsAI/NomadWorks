@@ -4,7 +4,7 @@ This document defines the global patterns and technical strategy for this projec
 
 ## Global Patterns
 - **Orchestrated Subagent Workflow:** Using Product Manager as central coordinator.
-- **File-Based Task Management:** Work tools manage schema-validated YAML in `work/{scrs,tasks,subtasks}/`, keyed by ID. The same group-prefix map filters model visibility and execution access. Work updates publish atomically; `tasks/discussions/` retains Markdown summaries.
+- **File-Based Task Management:** Work tools derive each permanent `nomadworks/` record path from its ID and ancestry. The same group-prefix map filters model visibility and execution access. Work updates publish atomically. Each owner's folder holds its published discussions and local evidence; unbound discussions live at the top level of `nomadworks/`.
 - **Complexity-Based Routing:** The workflow weight is determined by task complexity: `tiny`, `standard`, or `complex`.
 - **Slice-Based Decomposition:** Complex work is decomposed into `foundation`, `core`, `logic`, `ui`, `polish`, `qa`, and `docs` slices.
 - **Shared-worktree concurrency guard:** Before starting a managed runner, NomadWorks reserves the implementation task in `.nomadworks/runtime/implementation.json`. A successful launch binds the native runner session; a rejected launch rolls back the claim. Reports and idle periods do not change ownership.

@@ -15,7 +15,7 @@ This document defines the workflow verbs and handoff output contract used across
 - **Tech Lead:** Default commit authority for direct execution paths and mini-team work.
 - **Workflow Runner:** Delegated commit authority only for full-team complex workflow-runner paths that PMA explicitly starts.
 - **Task closure:** Terminal transitions record the disposition and history at the same permanent path. Commit that record before reporting closure.
-- **PMA’s final closure check:** After recording the closure decision, PMA checks `git status`. If any of this task’s closure changes remain (such as its disposition, linked evidence, or SCR status), PMA commits only those changes and checks `git status` again. Leave unrelated staged and unstaged work untouched. If implementation changes remain, return them to the implementation commit owner. Report closure only when no task-related changes remain uncommitted.
+- **PMA’s final closure check:** After recording the closure decision, PMA checks `git status`. If any of this task’s closure changes remain (such as its disposition, evidence references, or SCR status), PMA commits only those changes and checks `git status` again. Raw evidence stays ignored. Leave unrelated staged and unstaged work untouched. If implementation changes remain, return them to the implementation commit owner. Report closure only when no task-related changes remain uncommitted.
 
 ## Documentation Responsibility Model
 

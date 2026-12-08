@@ -4,6 +4,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import YAML from "yaml";
 import { readWork, updateWork } from "./work-artifacts.js";
+import { directory, discussionDir, publishedSummaries } from "./work-layout.js";
 import { syncStage } from "./work-status.js";
 
 const host = "roundtable_host";
@@ -73,8 +74,7 @@ function atomicWrite(file, text, exclusive = false) {
 }
 
 const resumeMessage = id => `${id} did not complete. To resume: nomadworks_roundtable({"action":"resume","resume_id":"${id}"})`;
-const summaryPath = id => `tasks/discussions/roundtables/${id}.md`;
-const completed = record => `${record.id} completed. Summary: ${summaryPath(record.id)}`;
+const completed = record => `${record.id} completed. Summary: ${record.summaryPath}`;
 const digest = text => createHash("sha256").update(text).digest("hex");
 
 function endReason(record) {
@@ -108,8 +108,7 @@ export function roundtables(ctx, worktree, barrier, catalog) {
 
   function create(topic, participants, caller, work) {
     fs.mkdirSync(dir, { recursive: true });
-    const published = path.join(worktree, "tasks/discussions/roundtables");
-    const files = [...fs.readdirSync(dir), ...(fs.existsSync(published) ? fs.readdirSync(published) : [])];
+    const files = [...fs.readdirSync(dir), ...Array.from(publishedSummaries(worktree, "roundtables"), file => path.basename(file))];
     let highest = files.reduce((max, name) => {
       const match = /^ROUNDTABLE-(\d+)\.(?:yaml|md)$/.exec(name);
       return match && BigInt(match[1]) > max ? BigInt(match[1]) : max;
@@ -117,7 +116,7 @@ export function roundtables(ctx, worktree, barrier, catalog) {
     for (;;) {
       const id = `ROUNDTABLE-${String(++highest).padStart(3, "0")}`;
       const record = { id, topic, participants, caller, roundLimit: 6, phase: "discussion", host: null,
-        sessions: {}, turns: [], summaryPath: summaryPath(id), ...work };
+        sessions: {}, turns: [], summaryPath: `${discussionDir("roundtables", work?.work_id)}/${id}.md`, ...work };
       try {
         fs.writeFileSync(file(id), YAML.stringify(record), { flag: "wx" });
         return record;
@@ -241,7 +240,8 @@ export function roundtables(ctx, worktree, barrier, catalog) {
     if (conducting.has(key)) throw new Error("Host operation already active.");
     conducting.add(key);
     try {
-      const target = path.join(worktree, summaryPath(id));
+      const folder = discussionDir("roundtables", record.work_id);
+      const target = path.join(directory(worktree, folder), `${id}.md`);
       // Reconcile a crash between publishing the final file and checkpointing
       // completion. Never replace a summary someone has independently edited.
       if (record.phase === "summary" && fs.existsSync(target)) {
@@ -251,7 +251,7 @@ export function roundtables(ctx, worktree, barrier, catalog) {
       }
       if (summary === undefined) return await conduct(record, call);
       if (record.phase !== "summary" || !summary.trim()) throw new Error("Summary is not ready.");
-      fs.mkdirSync(path.dirname(target), { recursive: true });
+      directory(worktree, folder, true);
       const document = [
         `# ${id}`, "",
         ...(record.work_id ? [`- **Work item:** ${record.work_id}`] : []),

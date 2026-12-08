@@ -11,10 +11,13 @@ nomadworks_start_discussion:
   parameters:
     title: New discussion title. Supply exactly one of title and existing_discussion_id.
     existing_discussion_id: Published discussion to reopen, for example DISCUSSION-001.
+    work_id: Owning SCR, task or subtask. Omit for standalone topics. To attach a previously published standalone discussion, reopen its ID with work_id then stop; the old path will link to the new summary.
     previous_message_count: Number of preceding user and assistant messages to include from active context. Use 0 to begin capture now.
 
 nomadworks_stop_discussion:
   description: Finish capture when the user discussion is ready for handoff. A nonempty transcript launches one background BA and returns its receipt, not the finished summary. Wait for the native report; on failure capture is restored for retry. Empty transcripts close without a BA.
+  parameters:
+    work_id: Bind an unpublished discussion to its owning SCR, task or subtask before publication. Omit to keep its current location. Bound summaries link to the work record.
 
 nomadworks_roundtable:
   description: Convene specialists for a sync or standalone discussion. Returns a table ID immediately; the native host later reports a verified summary path or a resume instruction. Requires an enabled host and two delegation levels.

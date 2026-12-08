@@ -116,6 +116,13 @@ See [Plugin Tools](docs/guides/TOOLS.md) for the calling instructions supplied t
 
 ## Task Model
 
+NomadWorks keeps versioned workflow records in `nomadworks/`. Each SCR owns its tasks;
+`nomadworks/tasks/` contains only standalone tasks. Each task owns its subtasks.
+Look up work by ID with the work tools. The returned `path` identifies the record;
+its folder also holds published discussions and an optional Git-ignored `evidence/`
+directory for screenshots and logs. Unbound discussions live in `nomadworks/discussions/`.
+Repository settings and private runtime state remain in `.nomadworks/`.
+
 - **Complexity:** `tiny`, `standard`, `complex`
 - **Track:** `technical` (build, change, or verify), `investigation`, `spec`
 - **Slice:** `foundation`, `core`, `logic`, `ui`, `polish`, `qa`, `docs`

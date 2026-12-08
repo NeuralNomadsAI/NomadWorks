@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import { workPath } from "../../src/work-layout.js";
 
 // Check a full-team delivery using its public history and durable artifacts.
 // Work can be recorded on the parent or on individual slices. Do not require
@@ -30,7 +31,7 @@ export function checkFullTeamDelivery(w, scr, turn) {
     return [...new Set(items.flatMap(item => item.references.map(ref => ref.path)))].filter(p => pattern.test(p));
   }
   function publishedTables(items, callers) {
-    return linkedPaths(items, /^tasks\/discussions\/roundtables\/ROUNDTABLE-\d+\.md$/).map(file => {
+    return linkedPaths(items, /\/discussions\/roundtables\/ROUNDTABLE-\d+\.md$/).map(file => {
       const id = path.basename(file, ".md");
       return completed.find(c => c.name === "nomadworks_roundtable_host" && c.agent === "roundtable_host" &&
         c.input.id === id && c.input.summary?.trim() && callers.has(sessions.get(c.session)?.parentID));
@@ -40,12 +41,12 @@ export function checkFullTeamDelivery(w, scr, turn) {
     for (const { path: reference } of item.references) {
       assert.ok(fs.existsSync(path.join(w.project, reference)), `${item.id}: missing reference ${reference}`);
     }
-    w.git("ls-files", "--error-unmatch", `work/${item.kind}s/${item.id}.yaml`);
+    w.git("ls-files", "--error-unmatch", workPath(item.id));
   }
   for (const name of ["nomadworks_start_discussion", "nomadworks_stop_discussion"]) {
     assert.ok(completed.some(c => c.name === name && c.session === pma.id), `Missing ${name} for the Product Owner discussion`);
   }
-  const discussions = linkedPaths([scr], /^tasks\/discussions\/DISCUSSION-[^/]+\.md$/);
+  const discussions = linkedPaths([scr], /\/discussions\/product-owner\/DISCUSSION-[^/]+\.md$/);
   assert.ok(discussions.some(file => fs.readFileSync(path.join(w.project, file), "utf8").includes(scr.id)),
     `${scr.id}: expected a linked discussion summary that points back to the proposal`);
   assert.ok(publishedTables([scr], new Set([pma.id])).some(c => c.at <= approval.at),

@@ -4,9 +4,12 @@ import { fileURLToPath } from "node:url";
 import YAML from "yaml";
 import ignore from "ignore";
 import { execFileSync } from "node:child_process";
+import { createHash, randomUUID } from "node:crypto";
 
 import { busyLegacyRunners, workflowOwnership } from "./workflow.js";
-import { ensureRunnerDepth } from "./project-config.js";
+import { ensureRunnerDepth, ensureWorkflowIgnores } from "./project-config.js";
+import { readWork, updateWork } from "./work-artifacts.js";
+import { directory, discussionDir, publishedSummaries, workPath } from "./work-layout.js";
 import { specialistBarrier, specialistRoles } from "./specialists.js";
 import { roundtables } from "./roundtable.js";
 import { canUseWorkTool, isWorkTool, workGroups, workTools } from "./work-tools.js";
@@ -22,7 +25,7 @@ const MANDATORY_AGENTS = new Set(["product_manager", "business_analyst", "tech_l
 const MINI_MODE_AGENTS = new Set(["product_manager", "business_analyst", "tech_lead", "roundtable_host"]);
 const NOMADWORKS_DIRNAME = ".nomadworks";
 const LEGACY_NOMADWORKS_DIRNAME = ".codenomad";
-const privateDirectoryGuidance = "Treat `.nomadworks/` as plugin-private. Do not open, list, search, or inspect it with any tool, shell command, script, or delegated agent. Use NomadWorks tools for workflow state, tasks/discussions/ for published summaries, and evidences/ for test artifacts.";
+const privateDirectoryGuidance = "Treat `.nomadworks/` as plugin-private. Do not open, list, search, or inspect it with any tool, shell command, script, or delegated agent. Use NomadWorks tools for workflow records instead of opening or editing their YAML. Read published summaries under nomadworks/. Save local test artifacts in evidence/ beside the assigned record at the path returned by the work tools; record the finding and evidence path in your report.";
 const privateFileRules = ["read", "edit"].flatMap(action =>
   [".nomadworks", ".nomadworks/*", "*/.nomadworks", "*/.nomadworks/*"].map(resource => ({ action, resource, effect: "deny" })));
 
@@ -293,14 +296,8 @@ function archivedRuntimeDiscussionsDir(worktree) {
   return path.join(runtimeDiscussionsDir(worktree), "archive");
 }
 
-function finalDiscussionsDir(worktree) {
-  return path.join(worktree, "tasks", "discussions");
-}
-
-function nextDiscussionIdentity(worktree, title, registry) {
-  const discussionsDir = finalDiscussionsDir(worktree);
+function nextDiscussionIdentity(worktree, title, registry, owner) {
   const runtimeDir = runtimeDiscussionsDir(worktree);
-  if (!fs.existsSync(discussionsDir)) fs.mkdirSync(discussionsDir, { recursive: true });
   if (!fs.existsSync(runtimeDir)) fs.mkdirSync(runtimeDir, { recursive: true });
 
   let highest = 0n;
@@ -309,13 +306,14 @@ function nextDiscussionIdentity(worktree, title, registry) {
     if (match && BigInt(match[1]) > highest) highest = BigInt(match[1]);
   };
   for (const entry of Object.values(registry.active)) count(entry.id);
-  for (const dir of [discussionsDir, runtimeDir, archivedRuntimeDiscussionsDir(worktree)]) {
+  for (const file of publishedSummaries(worktree, "product-owner")) count(path.basename(file));
+  for (const dir of [runtimeDir, archivedRuntimeDiscussionsDir(worktree)]) {
     if (!fs.existsSync(dir)) continue;
     for (const file of fs.readdirSync(dir)) if (file.endsWith(".md")) count(file);
   }
   const id = `DISCUSSION-${String(highest + 1n).padStart(3, "0")}`;
   const filename = `${id}-${slugifyTitle(title)}.md`;
-  const summaryRelativePath = path.join("tasks", "discussions", filename);
+  const summaryRelativePath = `${discussionDir("product-owner", owner)}/${filename}`;
   const transcriptFilename = `${id}-transcript.md`;
   const transcriptRelativePath = path.join(".nomadworks", "runtime", "discussions", transcriptFilename);
   return {
@@ -324,21 +322,30 @@ function nextDiscussionIdentity(worktree, title, registry) {
   };
 }
 
-function findDiscussionById(worktree, discussionID) {
-  const discussionsDir = finalDiscussionsDir(worktree);
-  if (!fs.existsSync(discussionsDir)) return null;
+const summaryDigest = content => createHash("sha256").update(content).digest("hex");
+const movedSummary = (id, from, to) => `Discussion moved: [${id}](<${path.posix.relative(path.posix.dirname(from), to)}>).\n`;
 
-  const entries = fs.readdirSync(discussionsDir).filter(name => name.startsWith(`${discussionID}-`) && name.endsWith(".md"));
+function findDiscussionById(worktree, discussionID) {
+  let entries = [...publishedSummaries(worktree, "product-owner")].filter(file => path.basename(file).startsWith(`${discussionID}-`));
+  // An attached summary leaves a link for existing Markdown and work references.
+  if (entries.length > 1) {
+    entries = entries.filter(file => {
+      if (path.posix.dirname(file) !== discussionDir("product-owner")) return true;
+      const content = fs.readFileSync(path.join(worktree, file), "utf8");
+      return !entries.some(other => other !== file && content === movedSummary(discussionID, file, other));
+    });
+  }
   if (entries.length === 0) return null;
   if (entries.length > 1) return { ambiguous: entries.sort() };
 
-  const filename = entries[0];
+  const summaryRelativePath = entries[0];
+  const filename = path.basename(summaryRelativePath);
   const transcriptFilename = `${discussionID}-transcript.md`;
   return {
     id: discussionID,
     filename,
-    summaryRelativePath: path.join("tasks", "discussions", filename),
-    summaryAbsolutePath: path.join(discussionsDir, filename),
+    summaryRelativePath,
+    summaryAbsolutePath: path.join(worktree, summaryRelativePath),
     transcriptFilename,
     transcriptRelativePath: path.join(".nomadworks", "runtime", "discussions", transcriptFilename),
     transcriptAbsolutePath: path.join(runtimeDiscussionsDir(worktree), transcriptFilename)
@@ -429,7 +436,9 @@ function summaryBrief(discussion, conversation) {
     "",
     `Discussion ID: ${discussion.id}`,
     `Discussion Title: ${discussion.title}`,
-    discussion.priorMtimeMs != null ? `Existing summary to update: ${discussion.summaryPath}` : "Existing summary to update: (none)",
+    ...(discussion.workID ? [`Owner: ${discussion.workID}. Link to its record using [${discussion.workID}](../../${path.posix.basename(workPath(discussion.workID))}).`] : []),
+    discussion.sourceSummary ? `Read the existing summary at ${discussion.sourceSummary}. Preserve its contents and adjust relative links for the new location. Do not edit the original.` :
+      discussion.priorMtimeMs != null ? `Existing summary to update: ${discussion.summaryPath}` : "Existing summary to update: (none)",
     `Write the final summary to this exact file path: ${discussion.summaryPath}`,
     "",
     "Do not return the full summary in chat. Write it into the target file and then return only a short confirmation that includes:",
@@ -551,6 +560,29 @@ function finalizeClosingDiscussion(worktree, sessionID, discussion) {
     throw new Error(`Discussion summary file is empty at ${discussion.summaryPath}`);
   }
 
+  if (discussion.workID) {
+    updateWork(worktree, discussion.workID, item => {
+      if (item.references.some(ref => ref.path === discussion.summaryPath)) return false;
+      const existing = item.references.find(ref => ref.path === discussion.sourceSummary);
+      if (existing) existing.path = discussion.summaryPath;
+      else item.references.push({ path: discussion.summaryPath, author: discussion.agent, at: new Date().toISOString() });
+    });
+  }
+  if (discussion.sourceSummary) {
+    const original = path.join(worktree, discussion.sourceSummary);
+    const content = fs.readFileSync(original, "utf8");
+    const link = movedSummary(discussion.id, discussion.sourceSummary, discussion.summaryPath);
+    if (content !== link) {
+      if (summaryDigest(content) !== discussion.sourceDigest) throw new Error("Source summary changed during attachment.");
+      const tmp = `${original}.${randomUUID()}.tmp`;
+      try {
+        fs.writeFileSync(tmp, link, { flag: "wx" });
+        fs.renameSync(tmp, original);
+      } finally {
+        fs.rmSync(tmp, { force: true });
+      }
+    }
+  }
   const transcriptPath = path.join(worktree, discussion.transcriptPath);
   setDiscussionStatus(transcriptPath, "closed");
   const archivedTranscriptPath = archiveDiscussionTranscript(worktree, discussion.transcriptPath);
@@ -935,6 +967,7 @@ async function setupNomadWorks(ctx) {
           fs.writeFileSync(rootCodemapPath, codemapConfig, "utf8");
         }
 
+        ensureWorkflowIgnores(context.worktree);
         scaffoldNomadworksReadmes(context.worktree);
 
         loadRepository();
@@ -967,6 +1000,7 @@ async function setupNomadWorks(ctx) {
       args: {
         title: string,
         existing_discussion_id: string,
+        work_id: string,
         previous_message_count: { type: "integer", minimum: 0 }
       },
       required: ["previous_message_count"],
@@ -999,6 +1033,7 @@ async function setupNomadWorks(ctx) {
           return "Error: previous_message_count must be a non-negative integer.";
         }
 
+        if (args.work_id !== undefined) readWork(worktree, args.work_id);
         const agent = context.agent || "assistant";
         let identity;
         let discussionTitle;
@@ -1012,6 +1047,10 @@ async function setupNomadWorks(ctx) {
           }
           if (identity.ambiguous) {
             return `FAIL: Discussion ID '${existingDiscussionID}' is ambiguous. No files changed. Matching summaries:\n${identity.ambiguous.join("\n")}`;
+          }
+          const currentFolder = path.posix.dirname(identity.summaryRelativePath);
+          if (args.work_id && currentFolder !== discussionDir("product-owner") && currentFolder !== discussionDir("product-owner", args.work_id)) {
+            return "Error: This discussion already has a different owner. Reference its published path instead.";
           }
 
           for (const [activeSessionID, activeDiscussion] of Object.entries(discussionRegistry.active)) {
@@ -1031,6 +1070,7 @@ async function setupNomadWorks(ctx) {
             appended_message_ids: []
           };
           const body = emptyTranscriptBody(discussionTitle, identity.summaryRelativePath);
+          fs.mkdirSync(runtimeDiscussionsDir(worktree), { recursive: true });
           try {
             writeDiscussionFile(identity.transcriptAbsolutePath, frontmatter, body, "wx");
           } catch (err) {
@@ -1047,10 +1087,14 @@ async function setupNomadWorks(ctx) {
             agent,
             appendedMessageIDs: []
           };
+          if (args.work_id && currentFolder === discussionDir("product-owner")) {
+            entry.sourceSummary = entry.summaryPath;
+            entry.summaryPath = `${discussionDir("product-owner", args.work_id)}/${identity.filename}`;
+          }
         } else {
           discussionTitle = title;
           while (true) {
-            identity = nextDiscussionIdentity(context.worktree, discussionTitle, discussionRegistry);
+            identity = nextDiscussionIdentity(context.worktree, discussionTitle, discussionRegistry, args.work_id);
             try {
               writeDiscussionFile(identity.transcriptAbsolutePath, {
                 id: identity.id, title: discussionTitle, status: "active", agent,
@@ -1073,6 +1117,9 @@ async function setupNomadWorks(ctx) {
           };
         }
 
+        if (path.posix.dirname(entry.summaryPath) !== discussionDir("product-owner")) {
+          entry.workID = entry.summaryPath.split("/").at(-4);
+        }
         discussionRegistry.active[sessionID] = entry;
         saveDiscussionRegistry(context.worktree, discussionRegistry);
 
@@ -1100,7 +1147,8 @@ async function setupNomadWorks(ctx) {
       required: ["id"], execute: tables.hostStep
     }),
     nomadworks_stop_discussion: tool({
-      args: {},
+      args: { work_id: string },
+      required: [],
       async execute(args, context) {
         const { sessionID } = context;
         if (!sessionID) return "Error: Session ID not found in context.";
@@ -1111,7 +1159,22 @@ async function setupNomadWorks(ctx) {
           return "FAIL: No active discussion exists for this session.";
         }
         const discussionPath = path.join(context.worktree, existing.transcriptPath);
-        if (closingDiscussions.has(discussionPath)) return summaryAcknowledgement(existing);
+        if (closingDiscussions.has(discussionPath)) {
+          if (args.work_id && existing.workID !== args.work_id) return "Error: Cannot change the owner while closing.";
+          return summaryAcknowledgement(existing);
+        }
+        if (args.work_id !== undefined) {
+          readWork(worktree, args.work_id);
+          const target = `${discussionDir("product-owner", args.work_id)}/${path.basename(existing.summaryPath)}`;
+          if (target !== existing.summaryPath) {
+            if (existing.workID || existing.status !== "active" || fs.existsSync(path.join(worktree, existing.summaryPath))) {
+              return "Error: Cannot rebind a published, bound or closing discussion.";
+            }
+            existing.summaryPath = target;
+            existing.workID = args.work_id;
+            saveDiscussionRegistry(worktree, discussionRegistry);
+          }
+        }
         closingDiscussions.add(discussionPath);
         let startedHere = false;
 
@@ -1148,7 +1211,10 @@ async function setupNomadWorks(ctx) {
           const native = (await ctx.tool.list()).find(tool => tool.id === "subagent");
           if (!native) throw new Error("The native subagent tool is unavailable.");
           const summary = path.join(worktree, existing.summaryPath);
-          fs.mkdirSync(path.dirname(summary), { recursive: true });
+          directory(worktree, path.posix.dirname(existing.summaryPath), true);
+          if (existing.sourceSummary) {
+            existing.sourceDigest = summaryDigest(fs.readFileSync(path.join(worktree, existing.sourceSummary)));
+          }
           existing.priorMtimeMs = fs.existsSync(summary) ? fs.statSync(summary).mtimeMs : null;
           delete existing.lastSummaryError;
           setDiscussionStatus(discussionPath, "summarizing");

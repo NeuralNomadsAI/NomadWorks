@@ -70,6 +70,6 @@ When deciding where documentation belongs:
 - use `docs/domains/` for stable product areas that contain multiple features
 - use `docs/features/` for one concrete capability
 - use `docs/architecture/` for technical design and cross-cutting engineering decisions
-- use `work/scrs/` for SCR history from proposal through implementation; the record stays at the same path after delivery
+- use `nomadworks/scrs/` for SCR history and its delivery tree; each record stays at the same path after delivery
 
 See `docs/core/documentation_structure.md` for the canonical rules.

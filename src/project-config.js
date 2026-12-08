@@ -5,6 +5,18 @@ import { applyEdits, modify, parse } from "jsonc-parser";
 
 const minimumRunnerDepth = 3; // PMA → Workflow Runner → round-table host → specialist
 
+export function ensureWorkflowIgnores(root) {
+  const file = path.join(root, ".gitignore");
+  const stat = fs.lstatSync(file, { throwIfNoEntry: false });
+  if (stat && !stat.isFile()) throw new Error(`Expected a regular .gitignore file in ${root}`);
+  const content = stat ? fs.readFileSync(file, "utf8") : "";
+  const eol = content.includes("\r\n") ? "\r\n" : "\n";
+  const rules = new Set(content.split(/\r?\n/).map(line => line.replace(/^\//, "")));
+  const missing = [".nomadworks/runtime/", "nomadworks/**/evidence/"].filter(rule => !rules.has(rule));
+  if (missing.length) fs.appendFileSync(file,
+    (content && !content.endsWith("\n") ? eol : "") + missing.join(eol) + eol);
+}
+
 // OpenCode takes the entire experimental block from the highest-priority
 // document defining it. Edit that project document rather than shadowing it.
 export function ensureRunnerDepth(root, directory = root) {

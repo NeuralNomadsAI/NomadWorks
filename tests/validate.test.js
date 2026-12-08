@@ -90,11 +90,11 @@ describe("nomadworks_validate", () => {
     expect(result.ok).toBe(true); // Should not fail for missing map in ignored dir
   });
 
-  test("Ignores operational folders (tasks, docs, etc.)", async () => {
+  test("Does not require CodeMaps in workflow and documentation folders", async () => {
     const root = createTestEnv({
       "codemap.yml": "scope: repo",
-      "tasks": {
-        "001-task.md": "# Task content"
+      "nomadworks": {
+        "discussions": { "product-owner": { "DISCUSSION-001-example.md": "# Topic" } }
       },
       "docs": {
         "readme.md": "some docs"

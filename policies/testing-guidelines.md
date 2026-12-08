@@ -23,6 +23,8 @@ By default, implementation evidence should include:
 - command output or logs for relevant automated checks
 - screenshots for UI changes or visual reviews
 
+Keep raw evidence in `evidence/` beside the assigned item's YAML path returned by the work tools. Record the observed outcome and repository-relative artifact path on the item. Commit the work record, not the ignored attachments.
+
 ## Non-Implementation Outputs
 
 - `investigation` tasks should produce findings, reproduction notes, useful logs, and a recommended next step.

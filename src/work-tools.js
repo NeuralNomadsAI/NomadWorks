@@ -144,7 +144,7 @@ function buildWorkTools() {
       throw new Error("Supply a path relative to the repository root.");
     }
     if (item.references.some(ref => ref.path === reference)) return false;
-    const stage = isTablePath(reference) && syncStage(item);
+    const stage = isTablePath(reference, item.id) && syncStage(item);
     item.references.push({ ...stamp, ...args, path: reference, ...(stage && { sync_stage: stage }) });
   });
   reportBatch("implement_add_report", { summary: text, evidence: text }, ["summary"],

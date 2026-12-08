@@ -6,6 +6,7 @@ import { beforeEach, afterEach, expect, test } from "@jest/globals";
 import YAML from "yaml";
 import { workTools } from "../src/work-tools.js";
 import { readWork, updateWork } from "../src/work-artifacts.js";
+import { discussionDir } from "../src/work-layout.js";
 import { nomadworks_validate_logic } from "../src/validate_logic.js";
 
 let root, dir;
@@ -67,7 +68,7 @@ test("a late invalid retest rolls back earlier batch entries and does not consum
 
 // Record the actual sync reference at the work item's current stage.
 function publishSync(id, number) {
-  const relative = `tasks/discussions/roundtables/ROUNDTABLE-00${number}.md`;
+  const relative = `${discussionDir("roundtables", id)}/ROUNDTABLE-00${number}.md`;
   fs.mkdirSync(path.dirname(path.join(dir, relative)), { recursive: true });
   fs.writeFileSync(path.join(dir, relative), "Reviewed");
   call("common_add_reference", { id, path: relative });
@@ -177,7 +178,7 @@ test("missing parents and unreadable children mark a tree incomplete without hid
   const good = slice(second.id);
   fs.unlinkSync(path.join(dir, first.path));
   fs.writeFileSync(path.join(dir, broken.path), "broken: [");
-  fs.writeFileSync(path.join(dir, `work/subtasks/${second.id}.bad.yaml`), "");
+  fs.mkdirSync(path.join(dir, path.dirname(second.path), `subtasks/${second.id}.bad`));
   const result = call("common_get_status", { id: scr.id });
   expect(result.tree_read_complete).toBe(false);
   expect(result.read_errors.map(e => e.id).sort()).toEqual([first.id, broken.id, `${second.id}.bad`].sort());
@@ -269,7 +270,7 @@ test.each(["investigation", "spec"])("%s work does not need an implementation re
   const { id } = create({ ...task, track, ...(parent && { parent_id: parent }), objective: "Research", criteria: [{ text: "Report findings" }] });
   const move = to => call("coordinate_transition_task", { id, to });
   move("pre_task_sync");
-  const relative = "tasks/discussions/roundtables/ROUNDTABLE-001.md";
+  const relative = `${discussionDir("roundtables", id)}/ROUNDTABLE-001.md`;
   fs.mkdirSync(path.dirname(path.join(dir, relative)), { recursive: true });
   fs.writeFileSync(path.join(dir, relative), "Agreed");
   call("common_add_reference", { id, path: relative });
@@ -307,7 +308,7 @@ test("get_status previews exactly the missing forward gates through a full compl
     expect(readWork(dir, id)).toEqual(before);
   };
   const table = n => {
-    const file = `tasks/discussions/roundtables/ROUNDTABLE-00${n}.md`;
+    const file = `${discussionDir("roundtables", id)}/ROUNDTABLE-00${n}.md`;
     call("common_add_reference", { id, path: file });
     return () => {
       fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
@@ -365,7 +366,7 @@ function supplyDeliveryEvidence(id) {
   call("implement_add_report", { id, reports: [{ summary: "Implemented" }] }, "developer");
   call("verify_add_result", { id, reports: [{ finding: "Ordered", verdict: "pass", ac_ids: ["AC-1"], evidence: "test.log" }] }, "tech_lead");
   for (const [index, stage] of ["pre_task_sync", "post_task_sync"].entries()) {
-    const relative = `tasks/discussions/roundtables/ROUNDTABLE-00${index + 1}.md`;
+    const relative = `${discussionDir("roundtables", id)}/ROUNDTABLE-00${index + 1}.md`;
     fs.mkdirSync(path.dirname(path.join(dir, relative)), { recursive: true });
     fs.writeFileSync(path.join(dir, relative), "Reviewed.");
     updateWork(dir, id, item => item.references.push({ path: relative, sync_stage: stage, author: "product_manager", at: new Date().toISOString() }));
@@ -376,7 +377,7 @@ test("creates all three kinds at permanent paths with valid work-specific routin
   const scr = create({ kind: "scr", title: "Résumé: #1" });
   const first = create({ ...task, parent_id: scr.id, criteria: [{ text: "Quoted: 'a:b'\nSecond criterion." }] });
   const child = create({ kind: "subtask", title: "CSV tests", parent_id: first.id, slice: "qa" });
-  expect(child).toMatchObject({ path: "work/subtasks/SCR-001-T01.01.yaml", complexity: "standard", track: "technical", slice: "qa" });
+  expect(child).toMatchObject({ path: "nomadworks/scrs/SCR-001/tasks/SCR-001-T01/subtasks/SCR-001-T01.01/subtask.yaml", complexity: "standard", track: "technical", slice: "qa" });
   expect(create({ ...task, parent_id: scr.id }).id).toBe("SCR-001-T02");
   expect(create(task).id).toBe("TASK-001");
   expect(() => create({ ...task, kind: "subtask", parent_id: child.id })).toThrow(/parent task/);
@@ -394,14 +395,14 @@ test("allocation sees local branches and other worktrees; listing never does", (
   git("switch", "-c", "archived");
   const scr = create({ kind: "scr", title: "Earlier" });
   const original = path.join(dir, scr.path);
-  fs.renameSync(original, path.join(path.dirname(original), "SCR-2024-01-15-042.yaml"));
-  git("add", "work");
+  fs.renameSync(path.dirname(original), path.join(dir, "nomadworks/scrs/SCR-2024-01-15-042"));
+  git("add", "nomadworks");
   git("-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-m", "archive");
   git("switch", "main");
   const other = path.join(root, "other checkout");
   git("worktree", "add", "--detach", other);
-  fs.mkdirSync(path.join(other, "work/tasks"), { recursive: true });
-  fs.writeFileSync(path.join(other, "work/tasks/TASK-2026-12-07-075.yaml"), "");
+  fs.mkdirSync(path.join(other, "nomadworks/tasks/TASK-2026-12-07-075"), { recursive: true });
+  fs.writeFileSync(path.join(other, "nomadworks/tasks/TASK-2026-12-07-075/task.yaml"), "");
   expect(create({ kind: "scr", title: "Today" }).id).toBe("SCR-043");
   expect(create(task).id).toBe("TASK-076");
   expect(call("common_list", {}).items).toHaveLength(2);

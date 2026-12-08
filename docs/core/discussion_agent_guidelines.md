@@ -18,9 +18,9 @@ Track product and technical decisions that later agents will need. Hand off the 
 
 Identify the outcome of a tracked discussion: a new or updated task, SCR, or feature spec. Reuse the existing work ID when revising a task or SCR. If defining the work is outside your role, give PMA the summary and proposed next step.
 
-When you link a discussion to a work item, attach the summary with `nomadworks_work_common_add_reference`, link the stable YAML path from the Markdown summary, and record the handoff reason with `nomadworks_work_common_add_note`. Include the ID and proposed next owner in your handoff.
+Give `nomadworks_start_discussion` the owning `work_id` when known. If a new discussion leads to a work item, define the item and supply its ID to `nomadworks_stop_discussion` before publishing. The tool places the summary beside its owner and attaches a reference. For a shared topic, keep the standalone summary and use `nomadworks_work_common_add_reference` on each affected item. Link back to the work from the summary and record handoff reasoning with `nomadworks_work_common_add_note`.
 
-Wait for the BA to finish before editing the summary. If the outcome is undecided, record **Outcome pending**; PMA follows up when the outcome is known. Preserve existing outcome links on revision.
+Wait for the BA to finish before editing the summary. If an already-published standalone discussion gains one owner, reopen it by ID with `work_id` and stop capture to publish under that owner. Its original path will point to the new summary. If the outcome is undecided, record **Outcome pending**; PMA follows up when the outcome is known. Preserve existing outcome links on revision.
 
 Start a discussion when the user begins discussing new work, feature changes, implementation direction, requirements, or decisions that may need to be preserved for a later task or SCR.
 

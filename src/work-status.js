@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
-import { localIds, readWork } from "./work-artifacts.js";
+import { localIds, discussionDir } from "./work-layout.js";
+import { readWork } from "./work-artifacts.js";
 import { coverage, latestFindings } from "./work-verification.js";
 import { workParentID } from "./work-schema.js";
 
@@ -18,20 +19,23 @@ const actions = {
   approved: "Mark implemented after checking delivery.", blocked: "Resolve the recorded blocker and resume the saved stage."
 };
 
-const tablePath = /^tasks\/discussions\/roundtables\/ROUNDTABLE-\d+\.md$/;
 export function syncStage(item) {
   if (item.kind === "scr") return "pre_spec_sync";
   if (["todo", "pre_task_sync"].includes(item.status)) return "pre_task_sync";
   if (["in_verification", "post_task_sync"].includes(item.status)) return "post_task_sync";
 }
-export function isTablePath(file) { return tablePath.test(file); }
+export function isTablePath(file, owner) {
+  const folder = path.posix.dirname(file);
+  return (folder === discussionDir("roundtables", owner) || folder === discussionDir("roundtables")) &&
+    /^ROUNDTABLE-\d+\.md$/.test(path.posix.basename(file));
+}
 
 export function nextStage(item) {
   return item.status === "blocked" ? item.blocked_from : forward[item.status] ?? null;
 }
 
 function hasSummary(root, items, stage) {
-  return items.some(item => item.references.some(ref => ref.sync_stage === stage && isTablePath(ref.path) &&
+  return items.some(item => item.references.some(ref => ref.sync_stage === stage && isTablePath(ref.path, item.id) &&
     fs.statSync(path.join(root, ref.path), { throwIfNoEntry: false })?.isFile()));
 }
 
@@ -51,7 +55,7 @@ function readiness(item, root, teamMode, missing) {
   if (item.complexity !== "complex") return;
   if (teamMode === "mini") missing("product_manager", "Rescope complex work or switch to full team mode.");
   if (item.track !== "technical" || !parent.parent_id || related.some(r => r.technical_plan.trim())) return;
-  const childHasPlan = item.kind === "task" && [...localIds(root, "subtask", `${item.id}.`)].some(id =>
+  const childHasPlan = item.kind === "task" && [...localIds(root, "subtask", item.id)].some(id =>
     readWork(root, id).technical_plan.trim());
   if (!childHasPlan) missing("technical_architect", "Record the agreed technical plan on the task or its relevant slice.");
 }
@@ -66,11 +70,10 @@ export function workTreeStatus(root, ctx) {
     children.get(parent).add(child);
   }
   const kinds = root.kind === "scr" ? ["task", "subtask"] : root.kind === "task" ? ["subtask"] : [];
-  const prefix = root.id + (root.kind === "scr" ? "-T" : ".");
   for (const kind of kinds) {
     try {
       const invalid = (id, error) => errors.push({ id, message: error.message });
-      for (const id of localIds(ctx.worktree, kind, prefix, invalid)) {
+      for (const id of localIds(ctx.worktree, kind, root.id, invalid)) {
         const parent = workParentID(id);
         link(parent, id);
         if (parent !== root.id) link(root.id, parent);

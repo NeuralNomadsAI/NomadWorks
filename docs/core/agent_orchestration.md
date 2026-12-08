@@ -21,7 +21,7 @@ The workflow is divided into a **Negotiation Phase** (Human-involved) and a **De
 
 For each sync below, the caller starts `nomadworks_roundtable`. Give the participants the question to resolve and the relevant SCR and task IDs and evidence paths: each specialist starts the table in a fresh session. Ask them to discuss their findings in their replies; the host summarizes the exchange.
 
-Record the returned table ID in a note and enter the sync state on tasks. Wait for the host's completion notice, read the published summary, and attach its repository-relative path as a reference. The caller then updates the affected sections of the SCR or task, even if the result is simply “no changes required.” If interrupted, resume the same ID from the original caller. If the table cannot run or leaves a blocking question unresolved, record the blocker and who must resolve it before continuing. A launch receipt, a pass, or a round limit is not sign-off.
+A work item's sync reference points to the published summary. If interrupted, resume the same table ID from the original caller. If the table cannot run or leaves a blocking question unresolved, record the blocker and who must resolve it before continuing. A launch receipt, a pass, or a round limit is not sign-off.
 
 #### Phase 1: Negotiation & Definition (Human-Centric)
 0.  **Requirement Discovery:** User (PO) discusses high-level goals with the PMA and Tech Lead.
@@ -33,12 +33,7 @@ Record the returned table ID in a note and enter the sync state on tasks. Wait f
 4.  **Batch Initiation:** The PO identifies one or more **Approved SCRs** for implementation.
 5.  **Delegated Cycle (Sequential Execution):** The PMA processes tasks one-by-one. A task MUST be fully completed (including the closure commit) before the next task begins.
     *   **Task Decomposition & Impact Mapping:** PMA and Technical Architect map the SCR's impact. The agent defining a piece of work (PMA, Architect, or BA) reuses its file if one exists. Otherwise that agent calls `nomadworks_work_define_create` with `kind: task`, `title`, and its SCR `parent_id`. When splitting an existing task into independently scoped slices, use `kind: subtask`, `title`, and `parent_id` set to the ID of the task being split instead. Define the work through the returned ID; list children by `parent_id`. A specialist assignment within an existing task stays a step in that task.
-    *   **Sequential Loop:** For each Micro-Task:
-        1. **Task Initiation:** Select a `todo` task.
-        2. **Pre-Task Sync:** Ask whether the task can be implemented and verified as written. Link the summary to the work item, apply any agreed plan or verification changes within the approved scope, and transition to `ready` or `blocked` before assigning implementation.
-        3. **Implementation:** Transition to `in_progress` for implementation, then `in_verification` for independent checks.
-        4. **Post-Task Sync:** After the checks have run, ask the relevant reviewers which acceptance criteria the evidence satisfies. Link the summary as a reference. Review the specialists’ verification entries against the criteria and record the workflow decision. Assign corrections for failed or unverified criteria. On delegated work the runner recommends closure to PMA.
-        5. **Finalize and close:** Transition to `awaiting_acceptance`, finalize documentation and the implementation commit, then have PMA record the terminal transition and commit remaining closure records.
+    *   **Sequential Loop:** Each task follows the [task stages](task_stages.md), from readiness through verification and acceptance.
     *   **Next Task:** Proceed to the next Micro-Task only after the previous one is `done`.
 
 ### 3.2 Reopen And Resume

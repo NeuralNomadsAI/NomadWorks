@@ -5,7 +5,7 @@ import { execFileSync } from "node:child_process";
 import { beforeEach, afterEach, expect, test } from "@jest/globals";
 import YAML from "yaml";
 import { workTools } from "../src/work-tools.js";
-import { readWork } from "../src/work-artifacts.js";
+import { readWork, updateWork } from "../src/work-artifacts.js";
 import { nomadworks_validate_logic } from "../src/validate_logic.js";
 
 let root, dir;
@@ -72,10 +72,84 @@ test("separate updates preserve prose and attributed evidence, references link o
   const item = readWork(dir, id);
   expect(item.technical_plan).toBe("Stream");
   expect(item.execution_plan).toBe("Build then test");
-  expect(item.verification.map(entry => entry.verdict)).toEqual(["fail", "pass"]);
+  const stamp = author => ({ author, at: expect.stringMatching(/^\d{4}-\d\d-\d\dT/) });
+  expect(item.implementation_reports).toEqual([{ ...stamp("developer"), summary: "CSV ready" }]);
+  expect(item.verification).toEqual([
+    { ...stamp("qa_engineer"), finding: "Missing header", verdict: "fail" },
+    { ...stamp("qa_engineer"), finding: "Header present", verdict: "pass", evidence: "test.log" }
+  ]);
+  expect(item.visual_reviews).toEqual([{ ...stamp("ui_ux_designer"), finding: "Readable", verdict: "good" }]);
+  expect(item.decisions).toEqual([{ ...stamp("business_analyst"), decision: "Use CSV", reason: "PO request",
+    decided_by: "Product Owner" }]);
   expect(item.references).toHaveLength(1);
   expect(item.notes[0].author).toBe("roundtable_host");
   expect(call("common_get", { id, parts: ["criteria"] })).toEqual({ id, criteria: "AC-1: Keep headers" });
+});
+
+test("routing updates change only supplied fields and reject invalid edits without writing", () => {
+  const parent = create(task);
+  const child = create({ kind: "subtask", title: "Verify", parent_id: parent.id, slice: "qa" });
+  for (const record of [parent, child]) {
+    const before = readWork(dir, record.id);
+    const change = args => call("define_update_routing", { id: record.id, ...args }, "technical_architect");
+    change({ track: "investigation" });
+    const expected = { ...before, track: "investigation" };
+    expect(readWork(dir, record.id)).toEqual(expected);
+    for (const invalid of [{}, { slice: "invalid" }, { kind: "scr" }]) {
+      expect(() => change(invalid)).toThrow();
+      expect(readWork(dir, record.id)).toEqual(expected);
+    }
+  }
+  const scr = create({ kind: "scr", title: "Export spec" });
+  expect(() => call("define_update_routing", { id: scr.id, slice: "docs" })).toThrow(/tasks and subtasks/);
+});
+
+test("closing or reopening a parent does not advance, close or reopen its subtasks", () => {
+  const parent = create(task);
+  const child = create({ kind: "subtask", title: "Verify", parent_id: parent.id, slice: "qa" });
+  const sibling = create({ kind: "subtask", title: "Docs", parent_id: parent.id, slice: "docs" });
+  const move = (id, to) => call("coordinate_transition_task", { id, to, reason: "Lifecycle check" });
+  const delivery = ["pre_task_sync", "ready", "in_progress", "in_verification", "post_task_sync", "awaiting_acceptance"];
+  for (const stage of delivery) move(parent.id, stage);
+  move(parent.id, "done");
+  expect(call("common_list", { parent_id: parent.id, status: "todo" }).items.map(i => i.id)).toEqual([child.id, sibling.id]);
+  for (const stage of delivery) move(child.id, stage);
+  expect(() => call("coordinate_transition_task", { id: child.id, to: "done" }, "workflow_runner")).toThrow(/Only PMA/);
+  move(child.id, "done");
+  move(parent.id, "in_verification");
+  expect(readWork(dir, child.id)).toMatchObject({ parent_id: parent.id, status: "done", pma_disposition: "accepted" });
+  expect(() => call("coordinate_transition_task", { id: child.id, to: "in_progress" }, "workflow_runner")).toThrow(/Only PMA/);
+  move(child.id, "in_progress");
+  expect(call("common_get", { id: child.id, parts: ["all"] })).toMatchObject({
+    status: "in_progress", pma_disposition: null, history: [...delivery, "done", "in_progress"].map(to =>
+      expect.objectContaining({ author: "product_manager", reason: "Lifecycle check", to }))
+  });
+  expect(readWork(dir, parent.id).status).toBe("in_verification");
+  expect(readWork(dir, sibling.id)).toMatchObject({ status: "todo", history: [] });
+});
+
+test("a competing process cannot overwrite an active writer; retry preserves both notes", () => {
+  const { id } = create(task);
+  const module = new URL("../src/work-tools.js", import.meta.url).href;
+  const writer = `
+    import { workTools } from ${JSON.stringify(module)};
+    const [worktree, id] = process.argv.slice(1);
+    try {
+      workTools.nomadworks_work_common_add_note.execute({ id, text: "second" }, { worktree, agent: "qa_engineer" });
+      console.log("written");
+    } catch (error) {
+      if (error.code !== "EEXIST") throw error;
+      console.log("locked");
+    }
+  `;
+  const compete = () => execFileSync(process.execPath, ["--input-type=module", "-e", writer, dir, id], { encoding: "utf8" }).trim();
+  updateWork(dir, id, item => {
+    item.notes.push({ author: "developer", at: new Date().toISOString(), text: "first" });
+    expect(compete()).toBe("locked");
+    expect(readWork(dir, id).notes).toEqual([]); // uncommitted changes aren't visible
+  });
+  expect(compete()).toBe("written");
+  expect(readWork(dir, id).notes.map(note => note.text)).toEqual(["first", "second"]);
 });
 
 test("bounded pagination filters by metadata with stable cursors", () => {
@@ -113,6 +187,69 @@ test("SCR transitions use their own lifecycle; the runner can mark delivery impl
   move("approved", "business_analyst");
   move("implemented", "workflow_runner");
   expect(readWork(dir, id).history[1].reason).toBe("PO decision");
+});
+
+const taskTransitions = {
+  todo: ["pre_task_sync", "blocked", "abandoned"],
+  pre_task_sync: ["ready", "blocked", "abandoned"],
+  ready: ["in_progress", "blocked", "abandoned"],
+  in_progress: ["in_verification", "blocked", "abandoned"],
+  in_verification: ["post_task_sync", "in_progress", "blocked", "abandoned"],
+  post_task_sync: ["awaiting_acceptance", "in_verification", "in_progress", "blocked", "abandoned"],
+  awaiting_acceptance: ["done", "in_verification", "in_progress", "blocked", "abandoned"],
+  blocked: ["in_verification", "abandoned"], // seeded below as blocked during verification
+  done: ["todo", "pre_task_sync", "in_progress", "in_verification"],
+  abandoned: ["todo", "pre_task_sync", "in_progress", "in_verification"]
+};
+
+test.each(Object.keys(taskTransitions))("task transitions from %s obey stage and role boundaries", from => {
+  const { id, path: relative } = create(task);
+  const file = path.join(dir, relative);
+  const disposition = { done: "accepted", abandoned: "abandoned" };
+  const original = YAML.stringify({ ...readWork(dir, id), status: from, pma_disposition: disposition[from] ?? null,
+    blocked_from: from === "blocked" ? "in_verification" : null });
+  for (const agent of ["product_manager", "workflow_runner"]) {
+    for (const to of Object.keys(taskTransitions)) {
+      fs.writeFileSync(file, original);
+      const move = () => call("coordinate_transition_task", { id, to, reason: "Reviewed" }, agent);
+      if (from === to) {
+        expect(move().status).toBe(from);
+        expect(fs.readFileSync(file, "utf8")).toBe(original);
+      } else if (!taskTransitions[from].includes(to) || (agent === "workflow_runner" && (disposition[from] || disposition[to]))) {
+        expect(move).toThrow();
+        expect(fs.readFileSync(file, "utf8")).toBe(original);
+      } else {
+        expect(move().status).toBe(to);
+        expect(readWork(dir, id)).toMatchObject({ status: to, pma_disposition: disposition[to] ?? null,
+          blocked_from: to === "blocked" ? from : null,
+          history: [{ author: agent, from, to, reason: "Reviewed" }] });
+      }
+    }
+  }
+});
+
+const scrTransitions = { proposed: ["review"], review: ["proposed", "approved"], approved: ["review", "implemented"], implemented: [] };
+
+test.each(Object.keys(scrTransitions))("SCR transitions from %s obey stage and role boundaries", from => {
+  const { id, path: relative } = create({ kind: "scr", title: "Export proposal" });
+  const file = path.join(dir, relative);
+  const original = YAML.stringify({ ...readWork(dir, id), status: from });
+  for (const agent of ["business_analyst", "product_manager", "workflow_runner"]) {
+    for (const to of Object.keys(scrTransitions)) {
+      fs.writeFileSync(file, original);
+      const move = () => call("scr_transition", { id, to, reason: "Reviewed" }, agent);
+      if ((agent === "workflow_runner" && to !== "implemented") || (from !== to && !scrTransitions[from].includes(to))) {
+        expect(move).toThrow();
+        expect(fs.readFileSync(file, "utf8")).toBe(original);
+      } else if (from === to) {
+        expect(move().status).toBe(from);
+        expect(fs.readFileSync(file, "utf8")).toBe(original);
+      } else {
+        move();
+        expect(readWork(dir, id)).toMatchObject({ status: to, history: [{ from, to, author: agent, reason: "Reviewed" }] });
+      }
+    }
+  }
 });
 
 test("invalid YAML, schema, identity, symlinks and concurrent writes cannot overwrite work", async () => {

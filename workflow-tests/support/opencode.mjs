@@ -5,7 +5,7 @@ import net from "node:net";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
-export const model = { providerID: "opencode-go", id: "deepseek-v4.1-flash" };
+export const model = { providerID: "opencode-go", id: process.env.WORKFLOW_GO_MODEL ?? "deepseek-v4.1-flash" };
 export const modelName = `${model.providerID}/${model.id}`;
 
 async function availablePort() {
@@ -23,6 +23,9 @@ export async function startService(t, project, artifacts, signal) {
   // Drop the calling session's service/config overrides. Keep the user's
   // credential store when using a saved login; an environment key needs none.
   const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith("OPENCODE_")));
+  // The fixture's own `node --test` invocations are independent test runs.
+  delete env.NODE_TEST_CONTEXT;
+  delete env.NODE_TEST_WORKER_ID;
   env.OPENCODE_PASSWORD = password;
   for (const kind of ["CONFIG", "STATE", "CACHE"]) env[`XDG_${kind}_HOME`] = path.join(artifacts, kind.toLowerCase());
   if (process.env.OPENCODE_API_KEY) {

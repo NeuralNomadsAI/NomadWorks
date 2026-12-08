@@ -34,10 +34,14 @@ function transition(item, { to, reason }, stamp) {
   const from = item.status;
   if (from === to) return false;
   const isScr = item.kind === "scr";
+  const terminal = ["done", "abandoned"];
+  if (!isScr && stamp.author !== "product_manager" && (terminal.includes(to) || terminal.includes(from))) {
+    throw new Error("Only PMA may accept, abandon, or reopen a task or subtask.");
+  }
   let allowed;
   if (isScr) allowed = nextScr[from];
   else if (from === "blocked") allowed = [item.blocked_from, "abandoned"];
-  else if (["done", "abandoned"].includes(from)) allowed = nextTask[from];
+  else if (terminal.includes(from)) allowed = nextTask[from];
   else allowed = [...nextTask[from], "blocked", "abandoned"];
   if (!allowed.includes(to)) throw new Error(`Cannot transition ${item.id} from ${from} to ${to}. Allowed: ${allowed.join(", ") || "none"}.`);
   item.status = to;
@@ -122,7 +126,7 @@ function buildWorkTools() {
     { finding: text, verdict: visualVerdict, evidence: text }, ["finding", "verdict"]);
   append("decision_record", "Record a decision and who actually made it.", "decisions",
     { decision: text, reason: text, decided_by: text }, ["decision", "reason", "decided_by"]);
-  mutation("coordinate_transition_task", "Transition a task/subtask from its current state. Only PMA should accept, abandon or reopen.",
+  mutation("coordinate_transition_task", "Transition a task/subtask from its current state. Only PMA may accept, abandon or reopen.",
     { to: choice(...taskStates), reason: text }, ["to"], (item, args, stamp) => {
       if (item.kind === "scr") throw new Error("Use the SCR transition tool.");
       return transition(item, args, stamp);

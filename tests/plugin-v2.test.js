@@ -167,20 +167,33 @@ test("group prefixes filter the model catalog and are enforced at execution", as
   const f = await fixture("full");
   const prefix = "nomadworks_work_";
   const tools = Object.fromEntries([...f.tools.keys()].map(name => [name, {}]));
-  for (const [agent, allowed, denied] of [
-    ["business_analyst", "define_set_criteria", "coordinate_assign"],
-    ["workflow_runner", "coordinate_transition_task", "verify_add_result"],
-    ["developer", "implement_add_report", "verify_add_result"],
-    ["qa_engineer", "verify_add_result", "define_update_brief"],
-    ["technical_architect", "design_set_technical_plan", "implement_add_report"],
-    ["roundtable_host", "common_add_note", "decision_record"]
-  ]) {
+  const groups = {
+    common: ["list", "get", "add_note", "add_reference"],
+    define: ["create", "update_brief", "set_criteria", "update_routing"],
+    coordinate: ["assign", "set_execution_plan", "transition_task"],
+    design: ["set_technical_plan"], implement: ["add_report"], verify: ["add_result"],
+    visual: ["add_review"], decision: ["record"], scr: ["transition"]
+  };
+  const roles = {
+    product_manager: ["define", "coordinate", "decision", "scr"],
+    business_analyst: ["define", "decision", "scr"],
+    workflow_runner: ["coordinate", "decision", "scr"],
+    technical_architect: ["define", "design"], tech_lead: ["design", "implement", "verify"],
+    developer: ["implement"], qa_engineer: ["verify"], ui_ux_designer: ["visual"],
+    roundtable_host: [], custom_agent: []
+  };
+  const namesFor = group => groups[group].map(suffix => `${prefix}${group}_${suffix}`);
+  const all = Object.keys(tools).filter(name => name.startsWith(prefix));
+  expect(all.sort()).toEqual(Object.keys(groups).flatMap(namesFor).sort());
+  for (const [agent, extraGroups] of Object.entries(roles)) {
+    const allowed = ["common", ...extraGroups].flatMap(namesFor);
     const event = { agent, tools: { ...tools } };
     f.hooks["session.context"](event);
-    expect(event.tools).toHaveProperty(prefix + allowed);
-    expect(event.tools).not.toHaveProperty(prefix + denied);
+    expect(Object.keys(event.tools).filter(name => name.startsWith(prefix)).sort()).toEqual(allowed.sort());
     f.sessions.set(agent, { agent, location: { directory: f.directory } });
-    await expect(f.execute(prefix + denied, {}, agent)).rejects.toThrow(/No access/);
+    for (const denied of all.filter(name => !allowed.includes(name))) {
+      await expect(f.execute(denied, {}, agent)).rejects.toThrow(`No access to ${denied} for ${agent}`);
+    }
   }
   const args = { kind: "scr", title: "Export history" };
   await expect(f.execute(prefix + "define_create", args, "technical_architect")).rejects.toThrow(/Only PMA or BA/);

@@ -11,7 +11,7 @@ All names below start with `nomadworks_work_`. Role groups are prefix filters ap
 | `common_*` (all) | `list(kind?, status?, parent_id?, assigned_to?, complexity?, track?, slice?, query?, limit?, cursor?)`; `get(id, parts?)`; `add_note(id, text)`; `add_reference(id, path, label?)` |
 | `define_*` (PMA, BA, Architect) | `create(kind, title, parent_id?, complexity?, track?, slice?, objective?, criteria?)`; `update_brief(id, title?, objective?, scope?)`; `set_criteria(id, text)`; `update_routing(id, complexity?, track?, slice?)` |
 | `design_*` (Architect, Tech Lead) | `set_technical_plan(id, text)` |
-| `coordinate_*` (PMA, Runner) | `assign(id, assigned_to, reason?)`; `set_execution_plan(id, text)`; `transition_task(id, to, reason?)` |
+| `coordinate_*` (PMA, Runner) | `assign(id, assigned_to, reason?)`; `set_execution_plan(id, text)`; `transition_task(id, to, reason?)`. Only PMA may accept, abandon, or reopen a task or subtask. A transition affects only the named item; check its children separately before closure. |
 | `implement_*` (Developer, Tech Lead) | `add_report(id, summary, evidence?)` |
 | `verify_*` (QA, Tech Lead) | `add_result(id, finding, verdict, evidence?)` (`pass`, `fail`, `unverified`) |
 | `visual_*` (UI/UX) | `add_review(id, finding, verdict, evidence?)` (`good`, `needs_fix_now`, `future_enhancement`) |
@@ -110,7 +110,7 @@ capture. Pending child IDs are recorded in the registry for recovery after reloa
 
 ## `nomadworks_roundtable`
 
-Only `product_manager` and `workflow_runner` may start or resume a round table. Use it for the [Pre-Spec-Change, Pre-Task, and Post-Task syncs](../core/agent_orchestration.md): the caller reads the published summary, links it in the SCR or task, and applies the outcome. Only the assigned `roundtable_host` session may use the internal `nomadworks_roundtable_host` tool.
+Only `product_manager` and `workflow_runner` may start or resume a round table. Use it for the [Pre-Spec-Change, Pre-Task, and Post-Task syncs](../core/agent_orchestration.md). The published summary can be linked to the SCR or task it informed. Only the assigned `roundtable_host` session may use the internal `nomadworks_roundtable_host` tool.
 
 ```json
 {"action":"start","topic":"Review the export proposal. Which assumptions differ?","participants":["business_analyst","tech_lead"]}

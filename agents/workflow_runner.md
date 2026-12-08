@@ -44,26 +44,13 @@ Use this ownership matrix for every delegated workflow unless the execution plan
 | Phase | Owner | Required Output |
 | :--- | :--- | :--- |
 | Requirements and AC validation | `business_analyst` | Readiness notes, requirements gaps, AC coverage risks |
-| Architecture and impact mapping | `technical_architect` | Technical approach, affected areas, interface/data impacts |
+| Architecture and impact mapping | `technical_architect` | Recorded technical plan covering affected areas and interface/data impacts |
 | Implementation | `developer` | Code changes, tests, implementation notes, changed-file summary |
 | UI/UX review when relevant | `ui_ux_designer` | UI/UX findings or signoff |
 | QA verification | `qa_engineer` | Verification evidence, test results, regression notes |
 | Technical signoff | `tech_lead` | Behavioral verification, code quality signoff, bounce-back decision |
 | Lifecycle orchestration and finalization | `workflow_runner` | Handoffs, evidence tracking, status updates, final report |
 | Final acceptance | `product_manager` | Reviews the runner’s recommendation and evidence |
-
-## Workflow Execution Plan
-
-After Pre-Task Sync, use `nomadworks_work_coordinate_set_execution_plan` for the task plan. Update it as work progresses.
-
-| Step | Assigned Agent | Purpose | Expected Output | Status |
-| :--- | :--- | :--- | :--- | :--- |
-| 1 | `business_analyst` | Validate requirements and acceptance criteria | Readiness notes | pending |
-| 2 | `technical_architect` | Confirm technical approach and impact surface | Impact and design notes | pending |
-| 3 | `developer` | Implement code and tests | Changed files and test notes | pending |
-| 4 | `qa_engineer` | Verify behavior and regression coverage | Evidence and test results | pending |
-| 5 | `tech_lead` | Final technical signoff | Approval or bounce-back | pending |
-| 6 | `workflow_runner` | Finalize implementation | Commit and recommendation to PMA | pending |
 
 ## Decisions Taken On PO Behalf
 
@@ -78,11 +65,11 @@ Your final summary must include `Decisions Taken On PO Behalf`. If none were mad
 ## Operational Cycle
 
 1. **Task Readiness Check:** Call `nomadworks_work_common_get` with the assigned ID and `parts: ["all"]`. Check the result and PMA’s brief against Required PMA Inputs.
-2. **Pre-Task Sync:** For complex work, convene BA, Technical Architect, and Tech Lead; add UI/UX Designer for interface changes. Transition to `pre_task_sync` and note the table ID. Read and link its published summary, then transition to `ready` or `blocked`. Resume an interrupted sync with the same table ID.
-3. **Plan:** Set the execution plan.
+2. **Pre-Task Sync:** For complex work, convene BA, Technical Architect, and Tech Lead; add UI/UX Designer for interface changes. Note the table ID and link the published summary. Resume an interrupted sync with the same table ID.
+3. **Plan:** After SCR approval, give the Architect the delivery task or subtask ID and the agreed design from pre-task sync. Ask for the design to be recorded on that ID. Read back `technical_plan` with `nomadworks_work_common_get` before marking the work ready. Record your own handoffs and sequencing with `nomadworks_work_coordinate_set_execution_plan`.
 4. **Delegate Implementation:** Assign the developer, transition to `in_progress`, and give the child the task ID, criteria and expected evidence.
 5. **Collect Evidence:** Review the implementation report and evidence against the criteria.
-6. **Delegate Verification:** Transition to `in_verification`. QA and Tech Lead perform independent checks and append findings using their verification tools.
+6. **Delegate Verification:** Give QA and Tech Lead the ID and criteria for independent checks. Request a verification entry from each. Read the `verification` entries back by ID; a chat approval or note does not satisfy either check. Return missing results to their authors.
 7. **Post-Task Sync:** Launch the review table with the work ID and evidence, transition to `post_task_sync`, and link its summary on completion. Route corrections to `in_progress` or `in_verification`; otherwise transition to `awaiting_acceptance`.
 8. **Finalize:** Complete validation and the authorized implementation commit. Leave the task awaiting PMA acceptance; only PMA makes the terminal transition.
 9. **Return Final Summary:** Return an ordinary final reply including AC Coverage, Evidence, Documentation Impact, Decisions Taken On PO Behalf, Commit, Open Risks and Closure Recommendation. Then end the round.
@@ -102,6 +89,7 @@ If you cannot proceed after reasonable orchestration attempts:
 PMA can steer or resume the runner with its native `sessionID`. Keep the same task ID and reference the previous evidence when resuming.
 
 <include:plugin:Agents_Common.md>
+<include:plugin:docs/core/task_stages.md>
 <include:policy:definition-of-ready.md>
 <include:policy:definition-of-done.md>
 <include:policy:documentation-guidelines.md>

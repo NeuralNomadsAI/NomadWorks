@@ -64,6 +64,11 @@ Quick links:
 - [Full Team Mode](docs/guides/TEAM_MODE_FULL.md)
 - [Documentation Structure](docs/core/documentation_structure.md)
 
+## Workflow testing
+
+For opt-in tests of how the real agents handle a Product Owner request, see
+[Running workflow tests](workflow-tests/README.md).
+
 ## Release
 
 NomadWorks ships as the npm package `@neuralnomads/nomadworks`.

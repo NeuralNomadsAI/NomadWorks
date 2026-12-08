@@ -1,0 +1,9 @@
+scope: repo
+modules:
+  - path: src
+    summary: List CLI
+internals:
+  - path: checks.cjs
+    description: CLI regression checks
+commands:
+  test: node --test checks.cjs

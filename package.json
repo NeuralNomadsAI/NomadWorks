@@ -14,7 +14,12 @@
     "build": "node scripts/build.js",
     "prepack": "npm run build",
     "release:check": "npm test && npm run build && npm pack --dry-run",
-    "test": "node --experimental-vm-modules node_modules/jest/bin/jest.js"
+    "test": "node --experimental-vm-modules node_modules/jest/bin/jest.js",
+    "pretest:workflow": "npm run build",
+    "test:workflow": "node --test --test-concurrency=1 \"workflow-tests/*.workflow.mjs\""
+  },
+  "jest": {
+    "testPathIgnorePatterns": ["/node_modules/", "<rootDir>/workflow-tests/"]
   },
   "publishConfig": {
     "access": "public"

@@ -1,0 +1,5 @@
+scope: module
+parent: ../codemap.yml
+entrypoints:
+  - path: cli.js
+    description: List CLI command

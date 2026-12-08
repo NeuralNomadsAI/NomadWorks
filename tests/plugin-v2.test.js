@@ -232,7 +232,7 @@ test("group prefixes filter the model catalog and are enforced at execution", as
     business_analyst: ["define", "decision", "scr"],
     workflow_runner: ["coordinate", "decision", "scr"],
     technical_architect: ["define", "design"], tech_lead: ["design", "implement", "verify"],
-    developer: ["implement"], qa_engineer: ["verify"], ui_ux_designer: ["visual"],
+    developer: ["implement"], qa_engineer: ["implement", "verify"], ui_ux_designer: ["visual"],
     roundtable_host: [], custom_agent: []
   };
   const namesFor = group => groups[group].map(suffix => `${prefix}${group}_${suffix}`);
@@ -253,7 +253,7 @@ test("group prefixes filter the model catalog and are enforced at execution", as
   const scr = JSON.parse((await f.execute(prefix + "define_create", args, "business_analyst")).content);
   expect(scr.path).toBe("work/scrs/SCR-001.yaml");
   const task = JSON.parse((await f.execute(prefix + "define_create", { kind: "task", title: "Write CSV", parent_id: scr.id,
-    complexity: "standard", track: "implementation", slice: "logic" }, "technical_architect")).content);
+    complexity: "standard", track: "technical", slice: "logic" }, "technical_architect")).content);
   expect(task.id).toBe("SCR-001-T01");
   await f.execute(prefix + "common_add_reference", { id: task.id, path: "tasks/discussions/roundtables/ROUNDTABLE-001.md" });
   expect((await f.execute(prefix + "common_get", { id: task.id, parts: ["references"] })).content).toContain("ROUNDTABLE-001");

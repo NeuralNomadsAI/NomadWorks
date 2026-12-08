@@ -9,9 +9,9 @@ We adhere to a strict test pyramid strategy to ensure 100% reliability.
 4. **Manual Verification:** Required for visual UI components that cannot be easily automated.
 
 ## Policies
-- **100% Pass Rate:** All automated tests MUST pass. No "expected skips" are allowed.
+- **Delivery pass rate:** All automated tests must pass for release sign-off, with no expected skips. For a standalone retest, preserve evidence of the actual result.
 - **Feature-First Placement:** Tests must be placed alongside the code they test (e.g., `src/features/auth/tests/`).
-- **Implementation Evidence Collection:** Every `implementation` task must produce proof of testing (logs, screenshots) saved in `evidences/<task-id>/`, referenced by the implementation and verification records.
+- **Technical Evidence Collection:** Save proof of testing (logs, screenshots) in `evidences/<task-id>/` and reference it from the applicable implementation or verification records.
 - **Acceptance Criteria Coverage:** Evidence must map back to the task's numbered acceptance criteria so technical reviewers can confirm which requirement each artifact verifies.
 - **Regression:** A full regression suite must be run by the Developer before handing over for technical review.
 - **QA Output Contract:** QA handoffs should state the test strategy used, the results observed, the AC coverage achieved, any documentation impact, open risks, and the recommended next step.

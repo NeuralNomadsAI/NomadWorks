@@ -19,7 +19,7 @@ Tasks and subtasks also have three routing fields:
 
 ## 2. Track
 
-- `implementation`: Code, tests, configuration, or documentation changes that advance approved delivery work.
+- `technical`: Build, change or verify code, tests, configuration or documentation. A retest can include test-authoring work without reclassification. Define acceptance criteria for the requested outcome: reporting what happened is different from fixing the behavior.
 - `investigation`: Discovery, debugging, audits, reproduction, or scoping work intended to produce findings rather than a full product change.
 - `spec`: Requirement and specification work centered on SCRs and supporting documentation.
 
@@ -38,7 +38,7 @@ Tasks and subtasks also have three routing fields:
 - `tiny` tasks should stay within one slice and usually one specialist handoff.
 - `standard` tasks should keep one primary slice even if they touch adjacent areas.
 - `complex` tasks should be decomposed into slice-based subtasks.
-- `complex + implementation` is the default case for using `workflow_runner`.
+- `complex + technical` is the default case for using `workflow_runner`.
 - While one implementation task is active in the shared worktree, parallel work should be limited to `investigation` or `spec` tasks that avoid conflicting edits.
 
 ## Pre-Sync Specialist Defaults

@@ -12,7 +12,7 @@ export function checkFullTeamDelivery(w, scr, turn) {
     ["product_manager", "business_analyst"].includes(c.agent));
   assert.ok(approval, `${scr.id}: missing approval transition after the Product Owner's message`);
   const tasks = w.items("tasks").filter(item => item.parent_id === scr.id);
-  const complex = tasks.filter(item => item.track === "implementation" && item.complexity === "complex");
+  const complex = tasks.filter(item => item.track === "technical" && item.complexity === "complex");
   assert.ok(complex.length, `${scr.id}: no complex delivery task`);
   const taskIDs = new Set(tasks.map(task => task.id));
   const slices = w.items("subtasks").filter(item => taskIDs.has(item.parent_id));

@@ -143,7 +143,7 @@ test("Workflow Runner can start and resume its own round table", async () => {
 test("bound tables validate the exact work before launch and resume a failed link without replay or duplication", async () => {
   const f = fixture();
   const table = f.load();
-  const task = createWork(f.dir, { kind: "task", title: "Export", complexity: "tiny", track: "implementation", slice: "logic" });
+  const task = createWork(f.dir, { kind: "task", title: "Export", complexity: "tiny", track: "technical", slice: "logic" });
   for (const work_id of ["TASK-900", "../TASK-001"]) {
     await expect(table.start({ ...start, work_id }, call)).rejects.toThrow();
   }

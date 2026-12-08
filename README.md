@@ -117,7 +117,7 @@ See [Plugin Tools](docs/guides/TOOLS.md) for the calling instructions supplied t
 ## Task Model
 
 - **Complexity:** `tiny`, `standard`, `complex`
-- **Track:** `implementation`, `investigation`, `spec`
+- **Track:** `technical` (build, change, or verify), `investigation`, `spec`
 - **Slice:** `foundation`, `core`, `logic`, `ui`, `polish`, `qa`, `docs`
 
 Use `complex` for work that needs an approved SCR, slice-based decomposition, and `workflow_runner`. Keep `tiny` and `standard` tasks direct and bounded.

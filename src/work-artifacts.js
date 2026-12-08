@@ -28,7 +28,11 @@ export function readWork(root, id) {
   if (!stat) throw new Error(`No ${id} in this checkout.`);
   if (!stat.isFile()) throw new Error(`Expected a regular work file: ${file}`);
   try {
-    return validateWork(YAML.parse(fs.readFileSync(file, "utf8"), { maxAliasCount: 0 }), id);
+    const item = YAML.parse(fs.readFileSync(file, "utf8"), { maxAliasCount: 0 });
+    // Old v2 records keep their IDs and history. A read is side-effect free;
+    // the next successful mutation writes the canonical spelling.
+    if (item?.schema_version === 2 && item.track === "implementation") item.track = "technical";
+    return validateWork(item, id);
   } catch (error) {
     throw new Error(`Invalid work item ${file}: ${error.message}`);
   }

@@ -31,7 +31,7 @@ Refer to `docs/core/agent_orchestration.md` for the full strategy. Key highlight
 *   **Negotiation Phase:** For work requiring an SCR, the PO approves the proposal in `work/scrs/` before implementation.
 *   **Delegated Execution Phase:** Once an SCR is triggered for implementation, the NomadWorks Collective executes the entire cycle (Task -> Dev -> QA -> Review -> Commit) within PMA-delegated task lifecycles.
 *   **Source of Truth:** SCR files track the *proposals*, Documentation tracks the *state*, and Tasks track the *work*.
-*   **Verification:** 100% test pass rate and internal sign-offs are required before delegated workflow closure.
+*   **Verification:** Passing tests and independent sign-offs are required for change delivery. Accept a standalone retest only against its own stated criteria.
 *   **Limited Parallelism:** Until dedicated git worktree support lands, at most one shared-worktree implementation task may be active at a time. Investigation and spec work may proceed in parallel when they do not interfere with the active implementation task.
 
 ## 4.1 Task Model
@@ -54,14 +54,14 @@ The full lifecycle, routing rules, and pre-sync specialist defaults are document
 *   **Development Considerations:** Always keep in mind Security, Scalability, Maintainability, Error Handling, Performance, and Consistency.
 *   **Concise Communication:** Agent responses should be brief, direct, and non-repetitive. Do not restate the same point multiple times, and do not become overly verbose unless the user explicitly asks for more detail.
 *   **.gitignore Updates:** Whenever repository changes introduce generated, temporary, or sensitive files, ensure ignore rules are updated appropriately.
-*   **Task Success Criteria:** No task is considered successful if there are failed tests, failed builds, or any other reason that prevents successful deployment. Any such issues must be fixed, even if the cause is not directly related to the current changes.
+*   **Task Success Criteria:** Do not sign off a delivery with failed tests, failed builds or deployment blockers. On a retest commissioned to report actual behavior, record observed defects rather than expanding the assignment into a fix.
 *   **Acceptance Criteria Traceability:** Every task must define numbered acceptance criteria (`AC-1`, `AC-2`, ...) and the final evidence must trace verification back to those criteria.
 *   **Reporting:** Return your findings to the agent that assigned the work. Identify the criteria addressed, evidence, and any remaining blockers. During a roundtable, give findings in your reply.
 *   **Economical Task Planning:** All agents should plan their tasks to be economical and smart to reduce requests usage. One such trick could be to use batched requests when appropriate.
 *   **External Dependency Management:** Follow the repository's development policy when selecting, updating, or initializing external dependencies.
 *   **Execution records:** Use your role's work tool to record your contribution against the assigned ID. Use notes for context and references for evidence.
 *   **Discrepancy Resolution Policy:** Any discrepancy found during a task, regardless of its perceived impact or direct relevance to the current task, MUST be explicitly noted, documented, and rectified. No discrepancies, minor or otherwise, shall be overlooked or excluded from the resolution process.
-*   **100% Automated Test Pass Rate Policy:** All automated tests MUST pass successfully with a 100% pass rate. No 'expected skips' or failures are acceptable. Any test that currently skips or fails must either be fixed to pass or removed (with documented reasoning).
+*   **100% Automated Test Pass Rate Policy:** No expected skips or failures are acceptable for release sign-off. A report-only retest must faithfully record actual failures and must not remove tests or fix product behavior to make the report pass.
 
 ## 6. Escalation & Quality
 
@@ -70,7 +70,7 @@ The full lifecycle, routing rules, and pre-sync specialist defaults are document
 *   **Discussion handoffs:** Record the handoff as a note, reference the durable discussion summary, and pass the work ID and proposed next owner to PMA.
 *   **Resume Continuity:** Use the same work ID and refer to the existing evidence when work resumes.
 *   **Commit Message Policy:** Every commit message must follow the repository's active commit messaging policy.
-*   **Implementation Evidence Collection:** Every `implementation` task must produce the verification artifacts required by the repository's testing and evidence policy.
+*   **Technical evidence:** Record changes, verification, or both against the requested outcome. A retest can document a product failure without claiming the product passed. Do not expand a retest into a product fix without agreement.
 *   **Atomic Commitment:** Commit the code and affected steady-state documentation together. Final closure also requires the recorded disposition and any remaining closure records to be committed.
 
 ## 7. Repository Documentation Policy

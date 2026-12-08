@@ -11,7 +11,7 @@ export const array = items => ({ type: "array", items });
 export const kinds = ["scr", "task", "subtask"];
 export const routing = {
   complexity: choice("tiny", "standard", "complex"),
-  track: choice("implementation", "investigation", "spec"),
+  track: choice("technical", "investigation", "spec"),
   slice: choice("foundation", "core", "logic", "ui", "polish", "qa", "docs")
 };
 export const taskStates = ["todo", "pre_task_sync", "ready", "in_progress", "in_verification", "post_task_sync",
@@ -46,7 +46,7 @@ export const workFields = {
   objective: prose, scope: prose, criteria: array(object({ ...criterionVersion, text, retired: { type: "boolean" } })), technical_plan: prose, execution_plan: prose,
   notes: entry({ text }), references: entry({ path: text, label: text, sync_stage: choice("pre_spec_sync", "pre_task_sync", "post_task_sync") }, ["path"]),
   implementation_reports: entry({ summary: text, evidence: text }, ["summary"]),
-  verification: entry({ id: findingID, finding: text, verdict, evidence: text, criteria: array(object(criterionVersion)), retest_of: findingID },
+  verification: entry({ id: findingID, finding: text, verdict, observed_verdict: verdict, evidence: text, criteria: array(object(criterionVersion)), retest_of: findingID },
     ["id", "finding", "verdict", "criteria"]),
   visual_reviews: entry({ finding: text, verdict: visualVerdict, evidence: text }, ["finding", "verdict"]),
   decisions: entry({ decision: text, reason: text, decided_by: text }),

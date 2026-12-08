@@ -9,9 +9,9 @@
 
 ## Verification Policy
 
-- All automated tests must pass. No expected skips or tolerated failures are allowed by default.
+- Delivery sign-off requires passing automated tests, with no expected skips or tolerated failures. A retest commissioned to record actual behavior must preserve a failing observation rather than silently fixing or suppressing it.
 - Tests should live close to the code they verify unless the repository uses a clearly defined alternative structure.
-- Every `implementation` task must produce the verification artifacts needed for review.
+- Every `technical` task must produce evidence for its requested outcome. On a report-only retest, distinguish completing the check from the product passing it.
 - Verification artifacts should map back to the task's numbered acceptance criteria.
 - Run the relevant regression coverage before handing implementation back for technical review.
 

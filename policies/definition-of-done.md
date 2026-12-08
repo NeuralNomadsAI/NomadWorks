@@ -15,7 +15,7 @@ A task is done only when the implementation, verification, documentation, and wo
 
 ## Not Done Conditions
 
-- Any required test or build fails.
+- A test or build required to pass by the delivery criteria fails. For report-only retests, the required deliverable is the evidenced observation, not a passing product result.
 - Evidence is missing for claimed verification.
 - Documentation or CodeMap impact remains unresolved.
 - Acceptance criteria are incomplete, unclear, or unverified.

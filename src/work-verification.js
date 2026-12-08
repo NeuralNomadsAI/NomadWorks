@@ -39,6 +39,7 @@ export function coverage(item) {
     for (const f of item.verification) {
       const snapshot = f.criteria.find(c => c.id === id);
       if (snapshot) reviewers[f.author] = { finding_id: f.id, verdict: snapshot.revision === revision ? f.verdict : "needs_recheck",
+        ...(f.observed_verdict && { observed_verdict: f.observed_verdict }),
         ...(f.evidence && { evidence: f.evidence }) };
     }
     return { id, text, revision, reviewers };

@@ -11,7 +11,7 @@ const forward = {
 };
 const actions = {
   todo: "Start the pre-task roundtable.", pre_task_sync: "Review the sync outcome and mark ready.",
-  ready: "Assign the execution owner and begin work.", in_progress: "Hand the completed work to verification.",
+  ready: "Assign the execution owner and begin work.", in_progress: "Hand the recorded work or test results to review.",
   in_verification: "Start the post-task review roundtable.", post_task_sync: "Review the sync outcome and request PMA acceptance.",
   awaiting_acceptance: "PMA decision needed: review the evidence and commit the closure record if accepted.",
   proposed: "Submit the proposal for review.", review: "Obtain PO approval and cite it in the transition reason.",
@@ -41,15 +41,16 @@ function readiness(item, root, teamMode, missing) {
   const parent = item.kind === "subtask" ? readWork(root, item.parent_id) : item;
   const related = item === parent ? [item] : [item, parent];
   if (!hasSummary(root, related, "pre_task_sync")) missing("coordinator", "Link a published pre-task sync summary.");
-  if (item.track === "spec" || (item.track === "implementation" && item.complexity !== "tiny")) {
-    const scr = parent.parent_id && readWork(root, parent.parent_id);
-    if (!scr || (item.track === "implementation" && !["approved", "implemented"].includes(scr.status))) {
-      missing("product_manager", item.track === "spec" ? "Define this work under an SCR." : "Provide an approved parent SCR.");
+  if (item.track === "spec" && !parent.parent_id) missing("product_manager", "Define this work under an SCR.");
+  if (parent.parent_id && ["spec", "technical"].includes(item.track)) {
+    const scr = readWork(root, parent.parent_id);
+    if (item.track === "technical" && !["approved", "implemented"].includes(scr.status)) {
+      missing("product_manager", "Provide an approved parent SCR.");
     }
   }
   if (item.complexity !== "complex") return;
   if (teamMode === "mini") missing("product_manager", "Rescope complex work or switch to full team mode.");
-  if (item.track !== "implementation" || related.some(r => r.technical_plan.trim())) return;
+  if (item.track !== "technical" || !parent.parent_id || related.some(r => r.technical_plan.trim())) return;
   const childHasPlan = item.kind === "task" && [...localIds(root, "subtask", `${item.id}.`)].some(id =>
     readWork(root, id).technical_plan.trim());
   if (!childHasPlan) missing("technical_architect", "Record the agreed technical plan on the task or its relevant slice.");
@@ -102,17 +103,20 @@ function verification(item, mode, rows, findings, missing) {
   for (const f of findings) {
     if (f.verdict !== "pass") missing(f.author, `Retest ${f.id} (${f.verdict}): ${f.finding}`);
   }
-  if (item.track !== "implementation") return;
-  const independentQA = mode === "full" && item.complexity === "complex";
-  const roles = independentQA ? ["qa_engineer", "tech_lead"] : ["tech_lead"];
+  if (item.track !== "technical") return;
+  const reviewOwner = mode === "mini" ? "tech_lead" : "qa_engineer";
   if (!rows.length) missing("business_analyst", "Define testable acceptance criteria.");
   for (const row of rows) {
     if (!Object.values(row.reviewers).some(result => result.verdict === "pass")) {
-      missing(independentQA ? "qa_engineer" : "tech_lead", `Record a current passing result for ${row.id}.`);
+      missing(reviewOwner, `Record a current passing result for ${row.id}.`);
     }
   }
   // Independent sign-offs and AC coverage answer different questions. A
   // reviewer can sign off exploratory checks without duplicating another's tests.
+  // Change delivery retains its independent sign-offs. Standalone checks can
+  // satisfy their criteria with QA evidence, even if QA also authored tests.
+  if (!item.id.startsWith("SCR-")) return;
+  const roles = mode === "full" && item.complexity === "complex" ? ["qa_engineer", "tech_lead"] : ["tech_lead"];
   for (const role of roles) {
     const covered = rows.some(row => row.reviewers[role]?.verdict === "pass");
     const exploratoryPass = findings.some(f => f.author === role && f.verdict === "pass" && !f.criteria.length);
@@ -128,15 +132,15 @@ export function workStatus(item, { worktree, teamMode = "full" }) {
   const rows = coverage(item);
   const findings = latestFindings(item);
   const next = nextStage(item);
-  const coordinator = teamMode === "full" && item.complexity === "complex" && item.track === "implementation"
+  const coordinator = teamMode === "full" && item.complexity === "complex" && item.track === "technical"
     ? "workflow_runner" : "product_manager";
   const blockers = [];
   const missing = (owner, action) => blockers.push({ owner: owner === "coordinator" ? coordinator : owner, action });
   if (item.status === "blocked") missing(item.assigned_to ?? coordinator, item.history.at(-1)?.reason ?? "Resolve the recorded blocker.");
   if (["pre_task_sync", "ready"].includes(item.status)) readiness(item, worktree, teamMode, missing);
   if (["in_progress", "in_verification", "post_task_sync", "awaiting_acceptance"].includes(item.status) &&
-      item.track === "implementation" && !item.implementation_reports.length) {
-    missing(teamMode === "mini" ? "tech_lead" : "implementation owner", "Record the implementation report.");
+      item.track === "technical" && !item.implementation_reports.length && !item.verification.length) {
+    missing(item.assigned_to ?? coordinator, "Record an implementation report or a verification result.");
   }
   if (["in_verification", "post_task_sync", "awaiting_acceptance"].includes(item.status)) {
     verification(item, teamMode, rows, findings, missing);

@@ -62,7 +62,7 @@ class Model(http.server.BaseHTTPRequestHandler):
                     calls = [("nomadworks_roundtable_host", {"id": table_id, "summary": "# Export label\n\nBoth specialists reviewed the export label. Neither added a concern in round two."})]
         elif role == "pma" and n == 1:
             calls = [("nomadworks_work_define_create", {"kind": "task", "title": "Review demo", "complexity": "complex",
-                                                        "track": "implementation", "slice": "qa"})]
+                                                        "track": "technical", "slice": "qa"})]
         elif role == "pma" and n == 2:
             calls = [("subagent", {"agent":"workflow_runner", "description":"Review demo", "prompt":"Task ID: TASK-001\nGet QA and Tech Lead reviews."})]
         elif role == "runner" and n == 1:

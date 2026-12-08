@@ -28,9 +28,9 @@ nomadworks_work_define_create:
   parameters:
     kind: Create a proposal (SCR), delivery or investigation task, or slice of an existing task.
     title: Short name of the work.
-    parent_id: Local task for a subtask; local SCR for a bound task. Spec tasks need an SCR to become ready; standard and complex implementation tasks need an approved SCR. Set the parent at creation. Omit for an SCR or standalone task.
+    parent_id: Local task for a subtask; local SCR for spec or product-change delivery. Bound technical work needs SCR approval. Omit for an SCR or standalone work such as retesting shipped behavior.
     complexity: Process weight. Required for tasks; subtasks default to the parent's value. Omit for SCRs.
-    track: Type of work. Required for tasks; subtasks default to the parent's value. Omit for SCRs.
+    track: Use technical to build, change or verify; spec to define a change; investigation to explore. Required for tasks; inherited by subtasks if omitted. Omit for SCRs.
     slice: Primary work surface. Required for tasks and subtasks; omit for SCRs.
     objective: Outcome the work should achieve.
     criteria: Initial ordered acceptance criteria; each receives an item-local ID.
@@ -93,7 +93,7 @@ nomadworks_work_common_add_reference:
     label: Short explanation of the artifact's relevance.
 
 nomadworks_work_implement_add_report:
-  description: Append the implementer's account before verification. Returns the work summary; a report does not provide independent sign-off.
+  description: Record changes you authored, including tests written by QA. Either this report or a verification result permits a technical handoff to review. Returns the work summary; a report alone does not satisfy acceptance criteria.
   parameters:
     id: *id
     summary: Changes delivered and checks performed.
@@ -104,7 +104,8 @@ nomadworks_work_verify_add_result:
   parameters:
     id: *id
     finding: What was tested and what happened.
-    verdict: Result of this check; use unverified if the evidence is insufficient.
+    verdict: Verdict against the cited task criteria (or the exploratory check). A reporting criterion can pass when a product defect is reproduced; a criterion requiring correct behavior cannot.
+    observed_verdict: Optional product/test outcome, separate from fulfilling the task. For a completed report-only retest, record fail here if the tested behavior failed, and include the actual evidence.
     evidence: *evidence
     ac_ids: Active criteria on this item sharing the verdict and evidence. On a new finding, omit for an exploratory check. On a retest, omission inherits the earlier finding's still-active criteria.
     retest_of: Latest finding ID in the chain being retested. The reviewer role must match, but the session can differ. Cover all still-active criteria from that finding.

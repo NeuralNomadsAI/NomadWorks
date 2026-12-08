@@ -13,7 +13,7 @@ const roles = {
   technical_architect: ["define", "design"],
   tech_lead: ["design", "implement", "verify"],
   developer: ["implement"],
-  qa_engineer: ["verify"],
+  qa_engineer: ["implement", "verify"],
   ui_ux_designer: ["visual"]
 };
 export const isWorkTool = name => name.startsWith(prefix);
@@ -136,7 +136,7 @@ function buildWorkTools() {
   append("implement_add_report", "implementation_reports",
     { summary: text, evidence: text }, ["summary"]);
   mutation("verify_add_result",
-    { finding: text, verdict, evidence: text, ac_ids: { ...array(criterionID), uniqueItems: true }, retest_of: findingID },
+    { finding: text, verdict, observed_verdict: verdict, evidence: text, ac_ids: { ...array(criterionID), uniqueItems: true }, retest_of: findingID },
     ["finding", "verdict"], addVerification, item => ({ ...summary(item), finding_id: item.verification.at(-1).id }));
   append("visual_add_review", "visual_reviews",
     { finding: text, verdict: visualVerdict, evidence: text }, ["finding", "verdict"]);

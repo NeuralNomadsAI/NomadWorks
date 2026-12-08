@@ -5,13 +5,13 @@ import { expect, test } from "@jest/globals";
 import { createWork, updateWork } from "../src/work-artifacts.js";
 import { workflowOwnership } from "../src/workflow.js";
 
-test("new implementation waits for PMA disposition and a quiet family, with stable YAML IDs", async () => {
+test("technical runners, including standalone QA, wait for PMA disposition and a quiet family", async () => {
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "nomadworks-owner-")));
   try {
     const owner = workflowOwnership(dir);
-    const task = { kind: "task", title: "Test", track: "implementation", complexity: "standard", slice: "logic" };
+    const task = { kind: "task", title: "Test", track: "technical", complexity: "standard", slice: "logic" };
     const one = createWork(dir, task);
-    const two = createWork(dir, task);
+    const two = createWork(dir, { ...task, title: "Retest export and add coverage if needed", slice: "qa" });
     let busy = true;
     const ctx = { session: {
       get: async ({ sessionID }) => ({ time: { idle: 2, busy: sessionID === "leaf" && busy ? 3 : 1 } }),

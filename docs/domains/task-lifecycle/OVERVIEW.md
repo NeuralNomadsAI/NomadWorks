@@ -11,7 +11,7 @@ It is the primary product area responsible for turning approved work into struct
 This domain includes:
 
 - task classification by `tiny`, `standard`, and `complex`
-- task routing by `implementation`, `investigation`, and `spec`
+- task routing by `technical`, `investigation`, and `spec`
 - slice-based task planning using `foundation`, `core`, `logic`, `ui`, `polish`, `qa`, and `docs`
 - definition-of-ready and definition-of-done expectations for task execution
 - pre-sync quorum rules

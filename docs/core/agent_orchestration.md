@@ -43,7 +43,7 @@ A work item's sync reference points to the published summary. If interrupted, re
 - Create a new task only when the new work is truly follow-up scope rather than unfinished original scope.
 
 ### 3.1 Limited Parallelism (Shared Worktree)
-- One shared-worktree `implementation` task may be active at a time.
+- One managed `technical` runner may reserve the shared worktree at a time, including when QA may add or change tests during a retest.
 - `investigation` and `spec` tasks may run in parallel with that implementation task when they do not edit the same delivery artifacts.
 - Until dedicated git worktree support lands, do not run two shared-worktree implementation tasks in parallel.
 
@@ -73,6 +73,6 @@ If a delegated task cannot proceed due to external factors or missing informatio
 4.  **Batch Completion:** The PMA provides a summary report to the PO only after the entire batch of SCRs is implemented.
 
 ### 6. Verification Policies
-- **100% Pass Rate:** No task is complete if any test fails.
+- **Delivery sign-off:** No change delivery is complete with failing tests. On report-only retests, judge completion against the requested observation and record the product outcome separately.
 - **Evidence-First:** Proof of work (screenshots, logs) must be provided for every UI or logic change.
 - **Documentation:** All architectural decisions must be updated in the `docs/` folder before a task is closed.

@@ -16,7 +16,7 @@ All names in this table begin with `nomadworks_work_`. The role restrictions app
 | `define_create`, `define_update_brief`, `define_update_routing`, `define_set_criteria` | PMA, Business Analyst, Technical Architect | The brief defines scope; routing identifies the type of work; acceptance criteria define observable outcomes. Only PMA or BA creates an SCR. |
 | `design_set_technical_plan` | Architect, Tech Lead | The agreed design, affected interfaces and constraints. |
 | `coordinate_set_execution_plan`, `coordinate_assign`, `coordinate_transition_task` | PMA, Workflow Runner | The execution plan records sequence and handoffs. Assignment changes the owner; native delegation starts the work. A transition changes only the named item, not its children. Only PMA accepts, abandons or reopens it. |
-| `implement_add_report` | Developer, Tech Lead | What the implementer delivered and tested. Look separately for independent review. |
+| `implement_add_report` | Developer, Tech Lead, QA Engineer | What the author delivered, including new or changed tests. Look separately for verification results. |
 | `verify_add_result` | QA Engineer, Tech Lead | Attributed findings, evidence and retests. Each reviewer's verdict remains visible. |
 | `visual_add_review` | UI/UX Designer | A visual judgment based on screenshots or other visual evidence: acceptable, fix now or future enhancement. |
 | `decision_record` | PMA, BA, Workflow Runner | What was decided, why, and by whom. The recorder and decision-maker can be different people. |
@@ -29,7 +29,7 @@ Suppose the PO approves an export proposal, `SCR-046`. The BA might define its d
 ```json
 {
   "kind": "task", "parent_id": "SCR-046", "title": "Export history",
-  "complexity": "standard", "track": "implementation", "slice": "logic",
+  "complexity": "standard", "track": "technical", "slice": "logic",
   "objective": "Let users export their history in order.",
   "criteria": [{"text": "Exported entries preserve their original order."}]
 }
@@ -41,7 +41,9 @@ The result supplies the actual task ID and assigns `AC-1` on that task. If the t
 
 **Reading the tree.** Follow `children` to see each item's status, blockers, evidence roles and visual reviews. The parent's `AC-1` and a child's `AC-1` are separate requirements. A parent's `can_advance` describes only its own transition, not acceptance of the entire delivery. If the tree could not be fully inspected, `tree_read_complete` is false and `read_errors` identifies the problem; readable siblings are still shown.
 
-**Reading readiness.** Forward task transitions use the same recorded prerequisites shown by `common_get_status`. For example, a complex implementation needs an approved parent SCR and a recorded design before it is ready. Implementation verification needs current passing coverage for every active criterion and a Tech Lead pass; complex full-team delivery also needs a QA pass. Those reviewers can cover different checks. A clear gate means the required records are present; PMA still judges whether the evidence supports acceptance. See [Workflow](WORKFLOW.md) for correction, block and reopen paths.
+**Reading readiness.** Forward transitions use the same checks shown by `common_get_status`. A technical task enters review with either an implementation report or a verification result. To advance beyond verification it needs current passing coverage for every active task criterion and no unresolved findings. SCR-bound delivery also needs Tech Lead sign-off (and QA sign-off for complex full-team work). PMA judges whether the evidence supports acceptance. See [Workflow](WORKFLOW.md) for approval, correction and reopen paths.
+
+**Example: retest as shipped.** For the criterion “Run the empty-export case and record actual output,” QA can record a passing task verdict, an observed product verdict of `fail`, and the failing output. For “Fix empty export so it returns `[]`,” that same output fails the task criterion. Adding a missing test is reportable on the same task; neither the report nor an unrelated passing check satisfies that criterion.
 
 **Finding and updating work across checkouts.** List results are ordered by ID (20 by default, up to 100 per page). Continue with the returned cursor and the same filters. Listing and reading are local to the checkout, but number allocation looks at local branch tips and other worktrees, including date-prefixed sequences. There is no cross-worktree reservation: simultaneous creations in separate checkouts can choose the same number. Within a checkout, updates publish a whole record atomically. If a writer holds the item lock, retry after it finishes; after a crash, verify that no writer remains before removing a stale `<id>.yaml.lock`.
 

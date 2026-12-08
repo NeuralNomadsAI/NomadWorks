@@ -19,8 +19,75 @@ afterEach(() => fs.rmSync(root, { recursive: true, force: true }));
 function call(name, args, agent = "product_manager", teamMode = "full") {
   return JSON.parse(workTools[`nomadworks_work_${name}`].execute(args, { agent, worktree: dir, teamMode }));
 }
-const task = { kind: "task", title: "Export", complexity: "standard", track: "implementation", slice: "logic" };
+const task = { kind: "task", title: "Export", complexity: "standard", track: "technical", slice: "logic" };
 const create = args => call("define_create", args);
+
+// Record the actual sync reference at the work item's current stage.
+function publishSync(id, number) {
+  const relative = `tasks/discussions/roundtables/ROUNDTABLE-00${number}.md`;
+  fs.mkdirSync(path.dirname(path.join(dir, relative)), { recursive: true });
+  fs.writeFileSync(path.join(dir, relative), "Reviewed");
+  call("common_add_reference", { id, path: relative });
+}
+
+test.each([false, true])("QA can complete a standalone technical retest with a failed product observation (authored tests: %s)", wroteTests => {
+  const { id } = create({ ...task, slice: "qa", complexity: "complex", objective: "Retest the released CLI",
+    criteria: [{ text: "Record output for an empty list" }] });
+  const advance = to => call("coordinate_transition_task", { id, to });
+  advance("pre_task_sync");
+  publishSync(id, 1);
+  advance("ready"); // no SCR and no implementation design required
+  advance("in_progress");
+  expect(() => advance("in_verification")).toThrow(/implementation report or a verification result/);
+  if (wroteTests) {
+    call("implement_add_report", { id, summary: "Added an empty-input regression test" }, "qa_engineer");
+    advance("in_verification"); // a report is enough to review but not to accept
+    expect(() => advance("post_task_sync")).toThrow(/AC-1/);
+  }
+  call("verify_add_result", { id, ac_ids: ["AC-1"], finding: "Expected []; observed null", evidence: "empty-input.log",
+    verdict: "pass", observed_verdict: "fail" }, "qa_engineer");
+  if (!wroteTests) advance("in_verification");
+  const state = call("common_get_status", { id });
+  expect(state.coverage[0].reviewers.qa_engineer).toMatchObject({ verdict: "pass", observed_verdict: "fail" });
+  advance("post_task_sync");
+  publishSync(id, 2);
+  advance("awaiting_acceptance");
+  expect(() => call("coordinate_transition_task", { id, to: "done" }, "qa_engineer")).toThrow(/No access/);
+  advance("done");
+  expect(readWork(dir, id).implementation_reports.map(r => r.author)).toEqual(wroteTests ? ["qa_engineer"] : []);
+});
+
+test("failed or unrelated verification permits handoff, but cannot satisfy a fix criterion", () => {
+  const scr = create({ kind: "scr", title: "Correct empty export" });
+  call("scr_transition", { id: scr.id, to: "review" });
+  call("scr_transition", { id: scr.id, to: "approved", reason: "PO approved the fix" });
+  const { id } = create({ ...task, parent_id: scr.id, objective: "Correct export output", criteria: [{ text: "Empty list exports []" }] });
+  call("coordinate_transition_task", { id, to: "pre_task_sync" });
+  publishSync(id, 1);
+  for (const to of ["ready", "in_progress"]) call("coordinate_transition_task", { id, to });
+  const verify = args => call("verify_add_result", { id, ...args }, "qa_engineer");
+  verify({ finding: "Text mode still works", verdict: "pass" });
+  call("coordinate_transition_task", { id, to: "in_verification" });
+  expect(() => call("coordinate_transition_task", { id, to: "post_task_sync" })).toThrow(/AC-1/);
+  verify({ ac_ids: ["AC-1"], finding: "Returned null", verdict: "fail", observed_verdict: "fail" });
+  expect(() => call("coordinate_transition_task", { id, to: "post_task_sync" })).toThrow(/Retest F-2/);
+});
+
+test("old v2 technical records normalize on read and persist only on mutation; new inputs expose three tracks", () => {
+  const record = create(task);
+  const file = path.join(dir, record.path);
+  const legacy = YAML.stringify({ ...readWork(dir, record.id), track: "implementation" });
+  fs.writeFileSync(file, legacy);
+  expect(call("common_list", { track: "technical" }).items.map(i => i.id)).toEqual([record.id]);
+  expect(readWork(dir, record.id).track).toBe("technical");
+  expect(fs.readFileSync(file, "utf8")).toBe(legacy);
+  const child = create({ kind: "subtask", parent_id: record.id, slice: "qa", title: "CLI checks" });
+  expect(child.track).toBe("technical");
+  expect(call("define_update_brief", { id: record.id, title: "New name" }).track).toBe("technical");
+  expect(YAML.parse(fs.readFileSync(file, "utf8")).track).toBe("technical");
+  expect(workTools.nomadworks_work_define_create.input.properties.track.enum).toEqual(["technical", "investigation", "spec"]);
+  expect(() => create({ ...task, track: "implementation" })).toThrow();
+});
 
 test("status always includes every descendant, including beyond a list page, without pooling evidence or changing gates", () => {
   const scr = create({ kind: "scr", title: "Export" });
@@ -266,7 +333,7 @@ test("creates all three kinds at permanent paths with valid work-specific routin
   const scr = create({ kind: "scr", title: "Résumé: #1" });
   const first = create({ ...task, parent_id: scr.id, criteria: [{ text: "Quoted: 'a:b'\nSecond criterion." }] });
   const child = create({ kind: "subtask", title: "CSV tests", parent_id: first.id, slice: "qa" });
-  expect(child).toMatchObject({ path: "work/subtasks/SCR-001-T01.01.yaml", complexity: "standard", track: "implementation", slice: "qa" });
+  expect(child).toMatchObject({ path: "work/subtasks/SCR-001-T01.01.yaml", complexity: "standard", track: "technical", slice: "qa" });
   expect(create({ ...task, parent_id: scr.id }).id).toBe("SCR-001-T02");
   expect(create(task).id).toBe("TASK-001");
   expect(() => create({ ...task, kind: "subtask", parent_id: child.id })).toThrow(/parent task/);

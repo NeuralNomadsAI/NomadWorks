@@ -10,7 +10,7 @@ NomadWorks uses three task complexity levels and three work tracks.
 
 ## Track
 
-- `implementation`: Delivery work that changes code, tests, config, or linked docs.
+- `technical`: Build, change or verify. The same technical task can include test authoring and a retest. Use `investigation` instead when discovery, rather than a defined change or check, is the objective.
 - `investigation`: Discovery and debugging work intended to produce findings.
 - `spec`: SCR and specification work.
 
@@ -32,9 +32,8 @@ NomadWorks uses three task complexity levels and three work tracks.
 
 ## SCR Requirement Rules
 
-- `tiny` + `implementation` + non-behavioral change: SCR optional, standalone task allowed
-- `standard` + `implementation`: SCR required
-- `complex` + `implementation`: SCR required
+- Define work delivering a proposed product change under its SCR. Technical work bound to an SCR requires approval before readiness.
+- A retest of shipped behavior, including adding missing coverage, can be a standalone technical task. Reference the original delivery for context if needed. Complexity alone does not make it a change proposal.
 - `spec`: SCR required by definition
 - `investigation`: SCR optional unless the work is already formalizing a proposed change
 
@@ -50,7 +49,7 @@ See also:
 
 ## Current parallelism rule
 
-- One shared-worktree implementation task may run at a time.
+- Managed technical runners reserve the worktree before launch, including standalone retests: QA may need to edit tests. Coordinate direct-path edits with the active owner as well.
 - Investigation and spec tasks may run in parallel when they avoid conflicting edits.
 
 ## YAML work lifecycle

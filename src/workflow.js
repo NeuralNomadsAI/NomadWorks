@@ -28,7 +28,9 @@ export function workflowOwnership(worktree) {
     const item = readWork(worktree, taskID);
     if (item.kind === "scr") throw new Error("Expected a task or subtask ID, not an SCR.");
     if (item.pma_disposition) throw new Error("Reopen the task before launching implementation.");
-    if (["investigation", "spec"].includes(item.track)) return;
+    // Even a technical retest can add tests: reserve before dispatch, not
+    // after seeing which evidence the specialist ends up recording.
+    if (item.track !== "technical") return;
     if (owner) {
       if (!owner.runner || !closed(owner) || !(await familyIdle(ctx, owner.runner))) {
         throw new Error(`Implementation reserved for ${owner.taskID}. PMA must review the task and its runner family must finish first.`);

@@ -31,6 +31,7 @@ Critically evaluate the task definition. Ensure it has sufficient detail for you
 *   **Collaborative:** Communicates clearly and works effectively within the orchestrated workflow.
 
 <include:plugin:Agents_Common.md>
+<include:policy:documentation-guidelines.md>
 <include:policy:development-guidelines.md>
 <include:policy:testing-guidelines.md>
 <include:plugin:docs/core/codemap_conventions.md>

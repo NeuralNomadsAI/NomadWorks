@@ -71,6 +71,6 @@ When deciding where documentation belongs:
 - use `docs/domains/` for stable product areas that contain multiple features
 - use `docs/features/` for one concrete capability
 - use `docs/architecture/` for technical design and cross-cutting engineering decisions
-- use `work/scrs/` for proposed and approved changes, not steady-state truth
+- use `work/scrs/` for SCR history from proposal through implementation; the record stays at the same path after delivery
 
 See `docs/core/documentation_structure.md` for the canonical rules.

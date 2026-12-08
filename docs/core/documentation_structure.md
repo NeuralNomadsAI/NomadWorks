@@ -16,7 +16,7 @@ Use this hierarchy from broadest to most specific:
 2. `docs/domains/`: Stable product-area truth.
 3. `docs/features/`: Specific capability truth.
 4. `docs/architecture/`: Technical design and system patterns.
-5. `work/scrs/`: Proposed and approved changes.
+5. `work/scrs/`: SCR history from proposal through implementation.
 6. `docs/core/`: Workflow rules, operational guidance, and agent instructions.
 7. `docs/setup/` and `docs/guides/`: Operator-facing setup and usage documentation.
 
@@ -109,7 +109,7 @@ Do not use it for product behavior specifications unless the content is primaril
 
 ### `work/scrs/`
 
-This directory holds change proposals and approval history.
+Each SCR stays at `work/scrs/<id>.yaml` through review, approval, and implementation. A status change does not move the record.
 
 SCRs are not the steady-state source of truth. Once a change is implemented, the steady-state docs in `docs/product/`, `docs/domains/`, `docs/features/`, and `docs/architecture/` must reflect the final result.
 
@@ -152,4 +152,4 @@ When locating documentation:
 2. Check `docs/domains/` for the relevant product area.
 3. Check `docs/features/` for the exact capability.
 4. Check `docs/architecture/` for technical design.
-5. Check `work/scrs/` for proposed or recently approved change history.
+5. Check the SCR history for the original proposal, approval, or implementation status. Find the ID with `nomadworks_work_common_list` and read it with `nomadworks_work_common_get`.

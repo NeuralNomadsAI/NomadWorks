@@ -3,7 +3,7 @@
 This project uses a Product Manager-led asynchronous collaboration model.
 
 ### 1. Centralized Orchestration
-The **Product Manager Agent (PMA)** owns final closure. Subagents (Architect, Developer, etc.) never self-initiate work. They receive instructions and task files from their parent (PMA or Workflow Runner).
+The **Product Manager Agent (PMA)** owns final closure. Subagents (Architect, Developer, etc.) never self-initiate work. Their parent (PMA or Workflow Runner) supplies the work ID, instructions and evidence requirements.
 
 ### 2. Work records
 Use role-specific `nomadworks_work_*` tools by ID. `common_list` replaces the backlog and archive registries. Tasks, subtasks and SCRs stay at their permanent YAML paths throughout the lifecycle. The caller attaches roundtable summaries with `common_add_reference`; a roundtable can also stand alone.
@@ -25,8 +25,8 @@ Record the returned table ID in a note and enter the sync state on tasks. Wait f
 
 #### Phase 1: Negotiation & Definition (Human-Centric)
 0.  **Requirement Discovery:** User (PO) discusses high-level goals with the PMA and Tech Lead.
-1.  **Pre-Spec-Change Sync:** Use the existing draft SCR, or have its author (PMA or BA) create it with `nomadworks_work_define_create` (`kind: scr`, `title`). PMA gives that path to BA and Tech Lead and asks what behavior and acceptance criteria to propose. PMA links the summary to the SCR, updates the proposal and criteria, and identifies any decision for the PO.
-2.  **Iteration Loop:** The PO, BA, and Tech Lead iterate on the SCR file until all details are clear and approved.
+1.  **Pre-Spec-Change Sync:** Use the existing draft SCR, or have its author (PMA or BA) create it with `nomadworks_work_define_create` (`kind: scr`, `title`). PMA gives that ID to BA and Tech Lead and asks what behavior and acceptance criteria to propose. PMA links the summary to the SCR, updates the proposal and criteria, and identifies any decision for the PO.
+2.  **Review and approval:** Tech Lead contributes findings in the roundtable or with `nomadworks_work_common_add_note`. PMA or BA revises the proposal with `nomadworks_work_define_update_brief` and `nomadworks_work_define_set_criteria`, then uses `nomadworks_work_scr_transition` to request review. Only after the PO approves does PMA or BA transition the SCR to `approved`, citing the approval in the reason.
 3.  **The Truth Anchor:** Once approved, the SCR file serves as the definitive source of truth for the change.
 
 #### Phase 2: Delegated Implementation (Agent-Centric)
@@ -43,7 +43,7 @@ Record the returned table ID in a note and enter the sync state on tasks. Wait f
 
 ### 3.2 Reopen And Resume
 - If a task that was believed to be done later needs discrepancies fixed or minor same-scope changes, PMA should reopen the same ID instead of creating a brand new task.
-- The task keeps the same task file ID and records the discrepancy in the transition reason.
+- The task keeps the same ID. PMA records the discrepancy in the transition reason.
 - When PMA resumes delegated task work, it should pass the existing child's `sessionID` to `subagent`.
 - If the task previously ran through `workflow_runner`, PMA should send follow-ups with native `subagent` using its runner session ID.
 - Create a new task only when the new work is truly follow-up scope rather than unfinished original scope.

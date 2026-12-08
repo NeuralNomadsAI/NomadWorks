@@ -1,13 +1,5 @@
 # Discussion-Capable Agent Guidelines
 
-These rules apply to agents who can talk directly with the user as discussion partners.
-
-Supported discussion-capable agents:
-
-- `product_manager`
-- `business_analyst`
-- `tech_lead`
-
 Discussion transcript tools:
 
 - `nomadworks_start_discussion(title, previous_message_count)`
@@ -36,9 +28,9 @@ Discussion lifecycle:
 
 ## When A Discussion Becomes Workflow-Relevant
 
-Every tracked discussion should lead to an identifiable outcome: a new or updated task, SCR, or feature spec. Reuse the existing file when revising work. For a new SCR or task, PMA or BA uses `nomadworks_work_define_create`; a Technical Architect defining a technical task can create it directly. If Tech Lead identifies the need in discussion, hand the summary to the agent who will define the work.
+Identify the outcome of a tracked discussion: a new or updated task, SCR, or feature spec. Reuse the existing work ID when revising a task or SCR. If defining the work is outside your role, give PMA the summary and proposed next step.
 
-The author attaches the summary to the work item with `nomadworks_work_common_add_reference` and links the stable YAML path from the summary. Record handoff reasoning in a note and assign the work by ID.
+When you link a discussion to a work item, attach the summary with `nomadworks_work_common_add_reference`, link the stable YAML path from the Markdown summary, and record the handoff reason with `nomadworks_work_common_add_note`. Include the ID and proposed next owner in your handoff.
 
 If the BA is still writing the summary, use the target path returned by Stop Discussion for the source link. Wait for successful summarization before editing the summary itself. If the outcome is not yet decided, record **Outcome pending** rather than inventing a destination; PMA follows up when the outcome is known. When reopening or revising a summary, preserve its existing outcome links.
 

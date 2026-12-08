@@ -12,7 +12,7 @@
 - `docs/domains/`: stable product-area truth shared by multiple features
 - `docs/features/`: one concrete capability or feature specification
 - `docs/architecture/`: technical design, contracts, and cross-cutting decisions
-- `work/scrs/`: proposed and approved changes, not steady-state truth
+- `work/scrs/`: SCR records from proposal through implementation. They preserve change history; the product and architecture docs describe current behavior.
 
 ## Update Expectations
 

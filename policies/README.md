@@ -15,7 +15,7 @@ Files under `.nomadworks/generated/policies/` are reference copies only. They ar
 
 - `development-guidelines.md`
   - Repository-specific engineering rules, stack notes, and implementation conventions.
-  - Used by: `developer`, `technical_architect`, `tech_lead`, `workflow_runner`
+  - Used by: `developer`, `technical_architect`, `tech_lead`
 
 - `testing-guidelines.md`
   - Testing, evidence, regression, and verification conventions.
@@ -23,19 +23,19 @@ Files under `.nomadworks/generated/policies/` are reference copies only. They ar
 
 - `documentation-guidelines.md`
   - Documentation layout, naming, ownership, and update expectations.
-  - Used by all agents through the shared prompt.
+  - Used by documentation authors and reviewers: `business_analyst`, `technical_architect`, `developer`, `tech_lead`, `workflow_runner`, `product_manager`.
 
 - `definition-of-ready.md`
   - Canonical readiness criteria before execution begins.
-  - Used by all agents through the shared prompt and applied during task transitions.
+  - Used by `product_manager` and `workflow_runner` when checking readiness.
 
 - `definition-of-done.md`
   - Canonical completion criteria before closure.
-  - Used by all agents through the shared prompt and applied during task transitions.
+  - Used by `workflow_runner` when recommending closure and by `product_manager` when accepting work.
 
 - `git-commit-messaging.md`
   - Commit subject and body rules.
-  - Used by: `tech_lead`, `workflow_runner`
+  - Used by: `tech_lead`, `workflow_runner`, `product_manager`
 
 - `product-guidelines.md`
   - User story, acceptance criteria, terminology, and product-truth conventions.

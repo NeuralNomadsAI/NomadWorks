@@ -150,6 +150,19 @@ test.each(["mini", "full"])("init reloads the catalogs for %s mode", async mode 
   expect(f.subscriptionSignal.aborted).toBe(true);
 });
 
+test("bundled specialist prompts only name work tools available to that role", async () => {
+  const f = await fixture("full");
+  for (const role of ["business_analyst", "technical_architect", "developer", "qa_engineer", "tech_lead", "ui_ux_designer", "roundtable_host"]) {
+    const prompt = f.agents.get(role).system;
+    const event = { agent: role, tools: Object.fromEntries([...f.tools.keys()].map(name => [name, {}])) };
+    f.hooks["session.context"](event);
+    const namedTools = prompt.match(/\bnomadworks_work_[a-z]+_[a-z_]+\b/g) ?? [];
+    for (const name of namedTools) expect(event.tools).toHaveProperty(name);
+    if (role === "roundtable_host") expect(namedTools).toEqual([]);
+    else expect(namedTools).toContain("nomadworks_work_common_get");
+  }
+});
+
 test("group prefixes filter the model catalog and are enforced at execution", async () => {
   const f = await fixture("full");
   const prefix = "nomadworks_work_";

@@ -128,9 +128,9 @@ NomadWorks also supports tracked discussion handoffs between `product_manager`, 
 
 When a tracked discussion leads to a task, SCR, or feature specification, link the resulting file back to the discussion summary and the summary forward to the outcome. For handoffs that need an assigned task:
 
-- create or update a normal task file
-- assign it to the next responsible agent
-- record the reasoning as an attributed note and attach the discussion summary as a reference
+- PMA or BA creates the task with `nomadworks_work_define_create`, or updates the existing ID with `nomadworks_work_define_update_brief`
+- the author records the reasoning with `nomadworks_work_common_add_note` and links the summary with `nomadworks_work_common_add_reference`
+- PMA assigns the next owner with `nomadworks_work_coordinate_assign` and delegates by ID
 - use `nomadworks_work_common_list` to find outstanding work
 
 This keeps product and technical discussions durable, visible, and easy to hand over between agents instead of losing them in chat history.

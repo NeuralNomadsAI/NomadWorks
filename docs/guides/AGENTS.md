@@ -32,7 +32,7 @@ These agents can talk directly with the user and turn meaningful discussions int
 - `subagent`: Intended for delegated specialist work rather than direct primary use.
 - `all`: Can be used either as a directly selected agent or as a delegated specialist, depending on the workflow.
 
-`mode: all` does not make an agent an orchestrator by default. PMA remains the sole workflow orchestrator. Discussion-capable agents may speak directly with the user, but workflow-relevant work must still be handed back through task files and PMA-owned orchestration.
+`mode: all` does not make an agent an orchestrator. Discussion-capable agents may speak directly with the user. When a discussion leads to work, hand the ID and supporting references to PMA. PMA owns closure and can delegate task coordination to Workflow Runner. See [how the team manages work](../core/task_model.md#how-the-team-manages-work).
 
 ## Repository Customization
 

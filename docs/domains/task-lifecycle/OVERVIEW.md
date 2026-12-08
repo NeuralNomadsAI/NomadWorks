@@ -2,7 +2,7 @@
 
 ## Purpose
 
-This domain defines how work is classified, discussed, executed, verified, and archived inside NomadWorks.
+This domain defines how work is classified, discussed, executed, verified, and closed inside NomadWorks.
 
 It is the primary product area responsible for turning approved work into structured task execution with the right amount of process for the task's complexity and risk.
 
@@ -16,7 +16,7 @@ This domain includes:
 - definition-of-ready and definition-of-done expectations for task execution
 - pre-sync quorum rules
 - task execution flow and handoff expectations
-- verification and archiving expectations
+- verification and closure expectations
 
 This domain does not include:
 
@@ -40,7 +40,7 @@ This domain does not include:
 - pre-sync specialist defaults
 - slice-based decomposition for complex work
 - evidence and verification expectations
-- task completion and archiving flow
+- task closure and reopening by ID
 
 ## Shared Rules
 
@@ -56,7 +56,7 @@ This domain does not include:
 - select the required specialist quorum
 - define objective and acceptance criteria
 - decompose complex work when needed
-- execute, verify, and archive the task
+- execute and verify the task; PMA closes it by transition. Use `nomadworks_work_common_list` filtered by status to find closed work at its permanent ID.
 
 ## Related Documents
 

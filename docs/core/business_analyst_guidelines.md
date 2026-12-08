@@ -12,8 +12,8 @@ This document defines the responsibilities and workflow for the Business Analyst
 As the Document Steward, you are responsible for the integrity of the project's documentation:
 1. **Consistency:** Ensure all agents follow established formatting, naming conventions, and architectural terminology.
 2. **Cross-Linking:** When a feature or architectural decision changes, ensure all related documents (Specs, Features List, Architecture) are updated.
-3. **Audit & Pruning:** Regularly audit the `docs/` and `tasks/` directories to remove contradictions and ensure "Single Source of Truth" integrity.
-4. **Archive Integrity:** Before PMA marks a task `done`, ensure the task file contains a clear summary of the outcome and links to relevant documentation.
+3. **Consistency audit:** Compare the product docs with work discovered through `nomadworks_work_common_list`. Read relevant items by ID with `nomadworks_work_common_get`.
+4. **Closure review:** Before PMA accepts a task, check its recorded outcome and documentation references. Add missing links with `nomadworks_work_common_add_reference` and flag missing evidence to its owner.
 
 ## Workflow
 - **Pre-Sync:** The BA is the first to review a task definition. They must ensure there are no ambiguities before the Architect or Developer starts work.

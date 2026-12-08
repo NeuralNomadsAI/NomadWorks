@@ -18,8 +18,8 @@ This document maps the major product domains and the features that belong to the
 
 ### Task Lifecycle
 
-- **Purpose:** Defines how tasks are classified, discussed, executed, verified, and archived.
-- **Owned Features:** `tiny` / `standard` / `complex` routing, pre-sync quorum rules, task templates, evidence expectations.
+- **Purpose:** Defines how tasks are classified, discussed, executed, verified, closed, and reopened.
+- **Owned Features:** `tiny` / `standard` / `complex` routing, pre-sync quorum rules, YAML work items, evidence expectations.
 - **Primary Docs:** `docs/domains/task-lifecycle/OVERVIEW.md`, `docs/core/task_model.md`, `docs/guides/WORKFLOW.md`
 
 ### Documentation System

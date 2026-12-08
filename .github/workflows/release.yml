@@ -51,7 +51,7 @@ jobs:
 
       - name: Apply publish version
         if: steps.resolve.outputs.should_publish == 'true'
-        run: npm version "${{ steps.resolve.outputs.version }}" --no-git-tag-version
+        run: npm version "${{ steps.resolve.outputs.version }}" --no-git-tag-version --allow-same-version
 
       - name: Publish package to npm
         if: steps.resolve.outputs.should_publish == 'true'

@@ -34,13 +34,19 @@ export function readWork(root, id) {
   }
 }
 
-export function* localIds(root, kind) {
+export function* localIds(root, kind, prefix = "", onInvalid) {
   const dir = directory(root, kind);
   if (!fs.existsSync(dir)) return;
+  const valid = new RegExp(ids[kind].pattern);
   for (const name of fs.readdirSync(dir)) {
-    if (!name.endsWith(".yaml")) continue;
+    if (!name.startsWith(prefix) || !name.endsWith(".yaml")) continue;
     const id = name.slice(0, -5);
-    if (idKind(id) !== kind) throw new Error(`Unexpected work file: ${path.join(dir, name)}`);
+    if (!valid.test(id)) {
+      const error = new Error(`Unexpected work file: ${path.join(dir, name)}`);
+      if (!onInvalid) throw error;
+      onInvalid(id, error);
+      continue;
+    }
     yield id;
   }
 }

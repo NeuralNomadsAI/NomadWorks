@@ -11,7 +11,7 @@ All names in this table begin with `nomadworks_work_`. The role restrictions app
 
 | Tools (without the prefix) | Who uses them | What to look for in a review |
 | --- | --- | --- |
-| `common_list`, `common_get`, `common_get_status` | All roles | List locates work in this checkout; get shows the stored record; status explains the next stage, missing records, AC coverage and open findings. |
+| `common_list`, `common_get`, `common_get_status` | All roles | List locates work in this checkout; get shows the stored record; status shows the selected item and its whole tree. An SCR includes tasks and their subtasks, a task includes its subtasks, and a leaf has no children. |
 | `common_add_note`, `common_add_reference` | All roles | Notes preserve reasoning; references point to evidence, specs and discussions. A note saying “looks good” is not a verification result. |
 | `define_create`, `define_update_brief`, `define_update_routing`, `define_set_criteria` | PMA, Business Analyst, Technical Architect | The brief defines scope; routing identifies the type of work; acceptance criteria define observable outcomes. Only PMA or BA creates an SCR. |
 | `design_set_technical_plan` | Architect, Tech Lead | The agreed design, affected interfaces and constraints. |
@@ -38,6 +38,8 @@ Suppose the PO approves an export proposal, `SCR-046`. The BA might define its d
 The result supplies the actual task ID and assigns `AC-1` on that task. If the task is `SCR-046-T01`, its record stays at `work/tasks/SCR-046-T01.yaml` through renames, closure and reopening. Its proposal is at `work/scrs/SCR-046.yaml`; a separately scoped slice could be `work/subtasks/SCR-046-T01.01.yaml`. Standalone tasks use IDs such as `TASK-024`. The package ships the version 2 record schema at `dist/work-item.schema.json`; it does not migrate legacy records.
 
 **Reading verification.** QA might record a pass against `AC-1` and separately report an existing text-export regression without an AC. The status view can then show both full criterion coverage **and an outstanding failure**. A later passing check only resolves that failure if the original reviewer links the retest to its finding ID. If the BA edits `AC-1`'s wording, prior verification of that criterion needs rechecking; reordering criteria alone does not invalidate it. Retired IDs are not reused.
+
+**Reading the tree.** Follow `children` to see each item's status, blockers, evidence roles and visual reviews. The parent's `AC-1` and a child's `AC-1` are separate requirements. A parent's `can_advance` describes only its own transition, not acceptance of the entire delivery. If the tree could not be fully inspected, `tree_read_complete` is false and `read_errors` identifies the problem; readable siblings are still shown.
 
 **Reading readiness.** Forward task transitions use the same recorded prerequisites shown by `common_get_status`. For example, a complex implementation needs an approved parent SCR and a recorded design before it is ready. Implementation verification needs current passing coverage for every active criterion and a Tech Lead pass; complex full-team delivery also needs a QA pass. Those reviewers can cover different checks. A clear gate means the required records are present; PMA still judges whether the evidence supports acceptance. See [Workflow](WORKFLOW.md) for correction, block and reopen paths.
 

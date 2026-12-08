@@ -2,7 +2,7 @@ import path from "node:path";
 import { array, choice, criterionID, findingID, idField, kinds, object, routing, scrStates, taskStates, text, validator, verdict, visualVerdict, workFields } from "./work-schema.js";
 import { createWork, listWork, readWork, summary, updateWork } from "./work-artifacts.js";
 import { addVerification, coverage, replaceCriteria } from "./work-verification.js";
-import { isTablePath, nextStage, syncStage, workStatus } from "./work-status.js";
+import { isTablePath, nextStage, syncStage, workStatus, workTreeStatus } from "./work-status.js";
 import { describeTools, readHelp } from "./tool-help.js";
 
 const prefix = "nomadworks_work_";
@@ -96,7 +96,7 @@ function buildWorkTools() {
     return { id, ...Object.fromEntries(parts.map(key => [key, key === "coverage" ? coverage(item) : item[key] ?? null])) };
   });
   register("common_get_status", { id: idField }, ["id"],
-    ({ id }, ctx) => workStatus(readWork(ctx.worktree, id), ctx));
+    ({ id }, ctx) => workTreeStatus(readWork(ctx.worktree, id), ctx));
   register("define_create", {
     kind: choice(...kinds), title: text, parent_id: idField, ...routing, objective: text, criteria: array(object({ text }))
   }, ["kind", "title"], (args, ctx) => {

@@ -22,6 +22,59 @@ function call(name, args, agent = "product_manager", teamMode = "full") {
 const task = { kind: "task", title: "Export", complexity: "standard", track: "implementation", slice: "logic" };
 const create = args => call("define_create", args);
 
+test("status always includes every descendant, including beyond a list page, without pooling evidence or changing gates", () => {
+  const scr = create({ kind: "scr", title: "Export" });
+  const parent = create({ ...task, parent_id: scr.id, criteria: [{ text: "Parent criterion" }] });
+  const sibling = create({ ...task, parent_id: scr.id });
+  const outside = create(task);
+  const slice = id => create({ kind: "subtask", parent_id: id, title: "A slice", slice: "qa", criteria: [{ text: "Child criterion" }] });
+  slice(outside.id);
+  const children = Array.from({ length: 21 }, () => slice(parent.id));
+  const child = children.at(-1);
+  call("verify_add_result", { id: parent.id, finding: "Pass", verdict: "pass", ac_ids: ["AC-1"] }, "tech_lead");
+  call("verify_add_result", { id: child.id, finding: "Broken export", verdict: "fail", ac_ids: ["AC-1"] }, "qa_engineer");
+  call("visual_add_review", { id: child.id, finding: "Clipped heading", verdict: "needs_fix_now" }, "ui_ux_designer");
+  call("implement_add_report", { id: child.id, summary: "Delivered" }, "developer");
+  call("coordinate_transition_task", { id: child.id, to: "blocked", reason: "Needs sample input" });
+  const status = id => call("common_get_status", { id }, "qa_engineer");
+  const report = status(scr.id);
+  expect(report.tree_read_complete).toBe(true);
+  expect(report.read_errors).toEqual([]);
+  expect(report.children.map(n => n.id)).toEqual([parent.id, sibling.id]);
+  const branch = report.children[0];
+  expect(branch.children.map(n => n.id)).toEqual(children.map(c => c.id));
+  expect(status(parent.id).children).toEqual(branch.children);
+  expect(branch.can_advance).toBe(true);
+  expect(branch.coverage[0].reviewers).toEqual({ tech_lead: { finding_id: "F-1", verdict: "pass" } });
+  expect(branch.outstanding_findings).toEqual([]);
+  expect(branch.children.at(-1)).toMatchObject({
+    id: child.id, status: "blocked", children: [], implementation_report_count: 1,
+    verification_roles: ["qa_engineer"], coverage: [{ id: "AC-1", reviewers: { qa_engineer: { verdict: "fail" } } }],
+    visual_reviews: [{ verdict: "needs_fix_now" }], outstanding_findings: [{ id: "F-1", finding: "Broken export" }]
+  });
+  expect(status(child.id).children).toEqual([]);
+  expect(status(outside.id).children).toHaveLength(1);
+  expect(() => call("common_get_status", { id: parent.id, scope: "subtree" })).toThrow();
+});
+
+test("missing parents and unreadable children mark a tree incomplete without hiding readable records", () => {
+  const scr = create({ kind: "scr", title: "Export" });
+  const first = create({ ...task, parent_id: scr.id });
+  const second = create({ ...task, parent_id: scr.id });
+  const slice = parent_id => create({ kind: "subtask", parent_id, title: "Slice", slice: "qa" });
+  const orphan = slice(first.id);
+  const broken = slice(second.id);
+  const good = slice(second.id);
+  fs.unlinkSync(path.join(dir, first.path));
+  fs.writeFileSync(path.join(dir, broken.path), "broken: [");
+  fs.writeFileSync(path.join(dir, `work/subtasks/${second.id}.bad.yaml`), "");
+  const result = call("common_get_status", { id: scr.id });
+  expect(result.tree_read_complete).toBe(false);
+  expect(result.read_errors.map(e => e.id).sort()).toEqual([first.id, broken.id, `${second.id}.bad`].sort());
+  expect(result.children[0]).toMatchObject({ id: first.id, status: null, children: [{ id: orphan.id, status: "todo" }] });
+  expect(result.children[1].children).toMatchObject([{ id: broken.id, status: null }, { id: good.id, status: "todo" }]);
+});
+
 test("stable criterion IDs survive reorder, wording changes, removal and replacement without stale credit", () => {
   const { id, criteria } = create({ ...task, criteria: [{ text: "Headers" }, { text: "Rows" }] });
   const [a, b] = criteria.map(({ id, text }) => ({ id, text }));

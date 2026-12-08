@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { localIds, readWork } from "./work-artifacts.js";
 import { coverage, latestFindings } from "./work-verification.js";
+import { workParentID } from "./work-schema.js";
 
 const forward = {
   todo: "pre_task_sync", pre_task_sync: "ready", ready: "in_progress", in_progress: "in_verification",
@@ -49,9 +50,52 @@ function readiness(item, root, teamMode, missing) {
   if (item.complexity !== "complex") return;
   if (teamMode === "mini") missing("product_manager", "Rescope complex work or switch to full team mode.");
   if (item.track !== "implementation" || related.some(r => r.technical_plan.trim())) return;
-  const childHasPlan = item.kind === "task" && [...localIds(root, "subtask")].some(id =>
-    id.startsWith(`${item.id}.`) && readWork(root, id).technical_plan.trim());
+  const childHasPlan = item.kind === "task" && [...localIds(root, "subtask", `${item.id}.`)].some(id =>
+    readWork(root, id).technical_plan.trim());
   if (!childHasPlan) missing("technical_architect", "Record the agreed technical plan on the task or its relevant slice.");
+}
+
+// Index descendant filenames before reading records so a missing or invalid
+// intermediate task cannot hide its subtasks. IDs encode their validated parent.
+export function workTreeStatus(root, ctx) {
+  const children = new Map();
+  const errors = [];
+  function link(parent, child) {
+    if (!children.has(parent)) children.set(parent, new Set());
+    children.get(parent).add(child);
+  }
+  const kinds = root.kind === "scr" ? ["task", "subtask"] : root.kind === "task" ? ["subtask"] : [];
+  const prefix = root.id + (root.kind === "scr" ? "-T" : ".");
+  for (const kind of kinds) {
+    try {
+      const invalid = (id, error) => errors.push({ id, message: error.message });
+      for (const id of localIds(ctx.worktree, kind, prefix, invalid)) {
+        const parent = workParentID(id);
+        link(parent, id);
+        if (parent !== root.id) link(root.id, parent);
+      }
+    } catch (error) {
+      errors.push({ id: root.id, message: `Cannot list all ${kind} records: ${error.message}` });
+    }
+  }
+
+  function visit(id) {
+    let node = { id, status: null };
+    try {
+      const item = id === root.id ? root : readWork(ctx.worktree, id);
+      node = { id, kind: item.kind, title: item.title, status: item.status,
+        implementation_report_count: item.implementation_reports.length,
+        verification_roles: [...new Set(item.verification.map(f => f.author))],
+        visual_reviews: item.visual_reviews };
+      Object.assign(node, workStatus(item, ctx));
+    } catch (error) {
+      errors.push({ id, message: error.message });
+    }
+    node.children = [...(children.get(id) ?? [])].sort().map(visit);
+    return node;
+  }
+  const result = visit(root.id);
+  return { ...result, tree_read_complete: errors.length === 0, read_errors: errors };
 }
 
 function verification(item, mode, rows, findings, missing) {

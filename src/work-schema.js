@@ -69,10 +69,14 @@ export const workSchema = {
 };
 export const validator = new Ajv({ allErrors: true, strictRequired: false });
 const validWork = validator.compile(workSchema);
+export function workParentID(id) {
+  if (id.includes(".")) return id.split(".")[0];
+  return id.match(/^(SCR-.+)-T\d+$/)?.[1] ?? null;
+}
 export function validateWork(item, id) {
   if (!validWork(item)) throw new Error(`${id}: ${validator.errorsText(validWork.errors)}`);
   if (item.id !== id || item.kind !== idKind(id)) throw new Error(`${id}: stored ID or kind does not match its path.`);
-  const parent = item.kind === "subtask" ? id.split(".")[0] : id.match(/^(SCR-.+)-T\d+$/)?.[1] ?? null;
+  const parent = workParentID(id);
   if (item.parent_id !== parent) throw new Error(`${id}: parent_id must be ${parent}.`);
   const criteria = new Map(item.criteria.map(c => [c.id, c.revision]));
   if (criteria.size !== item.criteria.length) throw new Error(`${id}: duplicate criterion ID.`);

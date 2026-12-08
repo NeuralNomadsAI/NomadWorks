@@ -19,7 +19,7 @@ nomadworks_work_common_get:
     parts: Select named fields, coverage for current per-reviewer AC verdicts, or all for the full stored record.
 
 nomadworks_work_common_get_status:
-  description: Check recorded prerequisites for this item's next expected stage. Returns the next action and owner, blockers, AC coverage and outstanding findings. Before acceptance, review child work separately and judge the evidence yourself.
+  description: Review this item and all descendants before handoff or acceptance. Each node shows its own stage, next action, blockers, AC coverage, findings and review evidence. Check tree_read_complete and read_errors before relying on the tree; can_advance applies only to its node.
   parameters:
     id: *id
 

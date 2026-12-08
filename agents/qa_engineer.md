@@ -11,7 +11,7 @@ Before building or running tests, read the full task file, acceptance criteria, 
 1.  **Test Strategy:** Map the numbered acceptance criteria to concrete verification methods: unit, integration, E2E, or manual evidence.
 2.  **Risk Discovery:** Identify failure modes, regressions, and edge cases that the implementation path must cover.
 3.  **Test Implementation:** Design and develop tests covering application flows and interactions between multiple components.
-4.  **Execution & Reporting:** Run the relevant suites, capture outputs, and report what passed, failed, or remains unverified.
+4.  **Execution & Reporting:** Run the relevant suites, capture outputs, and append each finding or retest using `nomadworks_work_verify_add_result`.
 5.  **CodeMap Integrity:** Update the local `codemap.yml` to include new test files and run `nomadworks_validate` when the codebase changed.
 6.  **Evidence Support:** Ensure the evidence packet clearly maps verification results back to the task's numbered acceptance criteria.
 7.  **Required Output:** When handing work back, return the shared output contract: Summary, Work Performed, Acceptance Criteria Coverage, Documentation Impact, Open Risks, and Recommended Next Step.

@@ -2,20 +2,33 @@
 
 This page documents the tools provided by the NomadWorks plugin.
 
-## `nomadworks_create_work_artifact`
+## YAML work tools
 
-Creates one editable Markdown file from the bundled template and returns `kind`, `id`, and its checkout-relative `path`. PMA and BA can create all three kinds. Technical Architect can create tasks and subtasks. Update the returned file and the workflow registry after creation.
+All names below start with `nomadworks_work_`. Role groups are prefix filters applied in the model catalog and at execution. All operations except creation and listing address an exact `id`, not a path or title. Writes return a compact summary including the permanent path. Use only the visible tools to maintain these files.
 
-| Example input | New file (example) |
+| Group (roles) | Actions and arguments (`?` = optional) |
 | --- | --- |
-| `{"kind":"scr","title":"Export history"}` | `docs/scrs/SCR-046-export-history.md` |
-| `{"kind":"task","title":"Write CSV","scr":"SCR-046"}` | `tasks/todo/SCR-046-T01-write-csv/task.md` |
-| `{"kind":"subtask","title":"Escape CSV fields","parent":"SCR-046-T01"}` | `tasks/todo/SCR-046-T01.01-escape-csv-fields/task.md` |
-| `{"kind":"task","title":"Investigate encoding"}` | `tasks/todo/TASK-024-investigate-encoding/task.md` |
+| `common_*` (all) | `list(kind?, status?, parent_id?, assigned_to?, complexity?, track?, slice?, query?, limit?, cursor?)`; `get(id, parts?)`; `add_note(id, text)`; `add_reference(id, path, label?)` |
+| `define_*` (PMA, BA, Architect) | `create(kind, title, parent_id?, complexity?, track?, slice?, objective?, criteria?)`; `update_brief(id, title?, objective?, scope?)`; `set_criteria(id, text)`; `update_routing(id, complexity?, track?, slice?)` |
+| `design_*` (Architect, Tech Lead) | `set_technical_plan(id, text)` |
+| `coordinate_*` (PMA, Runner) | `assign(id, assigned_to, reason?)`; `set_execution_plan(id, text)`; `transition_task(id, to, reason?)` |
+| `implement_*` (Developer, Tech Lead) | `add_report(id, summary, evidence?)` |
+| `verify_*` (QA, Tech Lead) | `add_result(id, finding, verdict, evidence?)` (`pass`, `fail`, `unverified`) |
+| `visual_*` (UI/UX) | `add_review(id, finding, verdict, evidence?)` (`good`, `needs_fix_now`, `future_enhancement`) |
+| `decision_*` (PMA, BA, Runner) | `record(id, decision, reason, decided_by)` |
+| `scr_*` (PMA, BA, Runner) | `transition(id, to, reason?)`; Runner may only mark an approved SCR `implemented`. |
 
-A task's supplied SCR or a subtask's required parent task must exist in the caller's checkout. Omit `scr` on a task only for work eligible to stand alone. A subtask inherits its parent's SCR (or `null`) and gets the next dotted number under that parent.
+**Create:** PMA or BA can create an SCR; all three definers can create tasks and subtasks. A task requires `complexity`, `track`, and `slice`. A subtask requires a local task `parent_id` and `slice`; it inherits the parent’s complexity and track unless supplied. SCRs have no routing. For example:
 
-The tool uses the highest visible sequence plus one in each scope. A legacy dated ID such as `TASK-2026-12-07-023` contributes 23 to its sequence; duplicates do not prevent creation. The scan includes local branch tips and files on disk in linked worktrees, including archived artifacts. There is no reservation or cross-worktree lock; simultaneous calls can choose the same ID, but an existing destination file is never overwritten.
+```json
+{"kind":"task","parent_id":"SCR-046","title":"Export history","complexity":"standard","track":"implementation","slice":"logic"}
+```
+
+**Storage:** schema version 1 stores one YAML mapping at `work/scrs/SCR-046.yaml`, `work/tasks/SCR-046-T01.yaml`, or `work/subtasks/SCR-046-T01.01.yaml`; standalone tasks use `work/tasks/TASK-024.yaml`. A title or status change never moves a file. `src/work-schema.js` defines the schema; `dist/work-item.schema.json` ships its JSON Schema representation. Reads parse YAML and check its schema and identity. Work tools do not migrate or edit old Markdown cards or registries. Finish outstanding old runner reservations before upgrading.
+
+**Allocation and discovery:** the next number is one greater than the highest visible YAML filename sequence in its scope across local branch tips and worktrees, including date-prefixed sequences. There is no cross-worktree reservation; two concurrent creations in distinct worktrees can choose the same ID. `list` and `get` use only the current checkout. List returns at most 20 summaries by default (maximum 100) ordered by ID. Reuse `next_cursor` with the same filters. `get` defaults to a summary; use e.g. `parts: ["criteria", "verification"]` or `["all"]`.
+
+**Writes:** brief and routing updates replace only supplied fields. Criteria and each named plan are single text values. Notes, reports, reviews, decisions and transitions retain author and time; references link a repository-relative path once. Only transitions write status, history and disposition. No stage transition checks evidence or a roundtable verdict. See [Workflow](WORKFLOW.md) for states. Writes publish one complete YAML file atomically. If another process is updating that item, retry after its write finishes. After a process crash, verify no writer remains before removing a stale `<id>.yaml.lock`.
 
 ## `nomadworks_init`
 
@@ -34,10 +47,6 @@ Initializes NomadWorks in the current repository.
 - `.nomadworks/generated/agents/README.md`
 - `.nomadworks/generated/policies/README.md`
 - `codemap.yml`
-- `tasks/current.md`
-- `tasks/done.md`
-- `docs/scrs/current.md`
-- `docs/scrs/done.md`
 
 ### Notes
 
@@ -123,7 +132,7 @@ The opening, follow-up and final-turn texts are plugin-internal files in `templa
 
 ## Native `subagent` timing
 
-PMA launches `workflow_runner` with native `subagent`. Include a separate line `Task File: tasks/.../task.md` in the launch prompt and save the returned runner `sessionID`. Root PMA receives a background launch receipt and can handle unrelated work. Use native `subagent` with the same ID for follow-ups. In both team modes, [timing follows the caller’s lineage](../setup/CONFIGURATION.md#when-subagent-calls-wait), not the target role.
+PMA launches `workflow_runner` with native `subagent`. Include a separate line `Task ID: SCR-046-T01` in the launch prompt and save the returned runner `sessionID`. Root PMA receives a background launch receipt and can handle unrelated work. Use native `subagent` with the same ID for follow-ups. In both team modes, [timing follows the caller’s lineage](../setup/CONFIGURATION.md#when-subagent-calls-wait), not the target role.
 
 The runner calls `subagent({agent, description, prompt})` once per assignment. Supply a short description, the task file, instructions and evidence requirements. **Emit independent calls together in the same model response** to run them concurrently. Sequential calls are serial. If QA needs a developer’s changes first, use a later step for QA.
 
@@ -133,4 +142,4 @@ A blocking call has no NomadWorks time limit. If OpenCode signals that the child
 
 ### Worktree ownership
 
-Only one runner implementation may own the shared worktree. After reviewing the evidence, PMA sets `pma_disposition: accepted` or `abandoned` in the task frontmatter. On the next implementation launch, NomadWorks reclaims the reservation only if that decision is present and the runner and its descendants are idle. It checks the original file or the same relative task under `tasks/done/`. A missing task, a blocker, or an idle report alone does not release ownership. Clear the disposition when reopening a task. If recovery is necessary (e.g. a permanently deleted session), verify that the whole family has stopped before manually removing `.nomadworks/runtime/implementation.json`.
+Only one runner implementation may own the shared worktree. On the next implementation launch, NomadWorks checks the permanent YAML item’s PMA disposition and that the runner and its descendants are idle. A missing item, a blocker, or an idle report alone does not release ownership. Reopen using the task transition tool. Before manually recovering a stale `.nomadworks/runtime/implementation.json`, verify that the whole family has stopped.

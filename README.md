@@ -101,7 +101,7 @@ Together, these agents act as a coordinated delivery team rather than a loose se
 NomadWorks provides these plugin tools:
 
 - `nomadworks_init`
-- `nomadworks_create_work_artifact` (create an SCR, task, or subtask from its template)
+- Role-filtered `nomadworks_work_*` tools for YAML SCRs, tasks and subtasks
 - `nomadworks_validate`
 - `nomadworks_start_discussion`
 - `nomadworks_stop_discussion`
@@ -130,8 +130,8 @@ When a tracked discussion leads to a task, SCR, or feature specification, link t
 
 - create or update a normal task file
 - assign it to the next responsible agent
-- record the reasoning in the task file's `Discussion Record`
-- track it in `tasks/current.md` under `Active Discussions`
+- record the reasoning as an attributed note and attach the discussion summary as a reference
+- use `nomadworks_work_common_list` to find outstanding work
 
 This keeps product and technical discussions durable, visible, and easy to hand over between agents instead of losing them in chat history.
 

@@ -144,42 +144,40 @@ test.each(["mini", "full"])("init reloads the catalogs for %s mode", async mode 
     expect(f.agents.get("product_manager").permissions).toContainEqual(allow("subagent"));
     expect(f.agents.get("workflow_runner").permissions).not.toContainEqual(allow("subagent"));
   }
-  expect(f.tools.size).toBe(8); // seven NomadWorks tools plus native subagent
+  expect(f.tools.has("nomadworks_work_common_get")).toBe(true);
+  expect(fs.existsSync(path.join(f.directory, "tasks/current.md"))).toBe(false);
   f.cleanup();
   expect(f.subscriptionSignal.aborted).toBe(true);
 });
 
-test("work artifact creation is visible only to its authors and enforces kind on execution", async () => {
+test("group prefixes filter the model catalog and are enforced at execution", async () => {
   const f = await fixture("full");
-  const tool = "nomadworks_create_work_artifact";
-  for (const agent of ["product_manager", "business_analyst", "technical_architect", "tech_lead", "workflow_runner", "roundtable_host"]) {
-    const event = { agent, tools: { [tool]: {} } };
+  const prefix = "nomadworks_work_";
+  const tools = Object.fromEntries([...f.tools.keys()].map(name => [name, {}]));
+  for (const [agent, allowed, denied] of [
+    ["business_analyst", "define_set_criteria", "coordinate_assign"],
+    ["workflow_runner", "coordinate_transition_task", "verify_add_result"],
+    ["developer", "implement_add_report", "verify_add_result"],
+    ["qa_engineer", "verify_add_result", "define_update_brief"],
+    ["technical_architect", "design_set_technical_plan", "implement_add_report"],
+    ["roundtable_host", "common_add_note", "decision_record"]
+  ]) {
+    const event = { agent, tools: { ...tools } };
     f.hooks["session.context"](event);
-    expect(Object.hasOwn(event.tools, tool)).toBe(["product_manager", "business_analyst", "technical_architect"].includes(agent));
+    expect(event.tools).toHaveProperty(prefix + allowed);
+    expect(event.tools).not.toHaveProperty(prefix + denied);
     f.sessions.set(agent, { agent, location: { directory: f.directory } });
+    await expect(f.execute(prefix + denied, {}, agent)).rejects.toThrow(/No access/);
   }
-  const args = { kind: "scr", title: "Export $& history" };
-  await expect(f.execute(tool, args, "tech_lead")).rejects.toThrow(/may not create/);
-  await expect(f.execute(tool, args, "technical_architect")).rejects.toThrow(/may not create/);
-  const scr = JSON.parse((await f.execute(tool, args, "business_analyst")).content);
-  expect(scr).toEqual({ kind: "scr", id: "SCR-001", path: "docs/scrs/SCR-001-export-history.md" });
-  expect(fs.readFileSync(path.join(f.directory, scr.path), "utf8")).toContain("# SCR-001: Export $& history");
-  const task = JSON.parse((await f.execute(tool, { kind: "task", title: "Write CSV", scr: scr.id }, "business_analyst")).content);
+  const args = { kind: "scr", title: "Export history" };
+  await expect(f.execute(prefix + "define_create", args, "technical_architect")).rejects.toThrow(/Only PMA or BA/);
+  const scr = JSON.parse((await f.execute(prefix + "define_create", args, "business_analyst")).content);
+  expect(scr.path).toBe("work/scrs/SCR-001.yaml");
+  const task = JSON.parse((await f.execute(prefix + "define_create", { kind: "task", title: "Write CSV", parent_id: scr.id,
+    complexity: "standard", track: "implementation", slice: "logic" }, "technical_architect")).content);
   expect(task.id).toBe("SCR-001-T01");
-  const content = fs.readFileSync(path.join(f.directory, task.path), "utf8");
-  expect(content).toContain("scr: SCR-001\n");
-  expect(content).toContain("### Pre Sync");
-  expect(content).toContain(`(<../../../${scr.path}>)`);
-  for (const [i, agent] of ["technical_architect", "business_analyst", "product_manager"].entries()) {
-    const child = JSON.parse((await f.execute(tool, { kind: "subtask", title: "CSV slice", parent: task.id }, agent)).content);
-    expect(child.id).toBe(`${task.id}.0${i + 1}`);
-    const text = fs.readFileSync(path.join(f.directory, child.path), "utf8");
-    expect(text).toContain(`parent: ${task.id}\n`);
-    expect(text).toContain(`scr: ${scr.id}\n`);
-    expect(text).toContain(`[${task.id}](<${path.relative(path.dirname(child.path), task.path)}>)`);
-  }
-  const architectTask = await f.execute(tool, { kind: "task", title: "Architecture task", scr: scr.id }, "technical_architect");
-  expect(JSON.parse(architectTask.content).id).toBe("SCR-001-T02");
+  await f.execute(prefix + "common_add_reference", { id: task.id, path: "tasks/discussions/roundtables/ROUNDTABLE-001.md" });
+  expect((await f.execute(prefix + "common_get", { id: task.id, parts: ["references"] })).content).toContain("ROUNDTABLE-001");
 });
 
 test("specialists cannot launch a child even if the native tool is visible", async () => {

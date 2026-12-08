@@ -12,7 +12,7 @@
 - `docs/domains/`: stable product-area truth shared by multiple features
 - `docs/features/`: one concrete capability or feature specification
 - `docs/architecture/`: technical design, contracts, and cross-cutting decisions
-- `docs/scrs/`: proposed and approved changes, not steady-state truth
+- `work/scrs/`: proposed and approved changes, not steady-state truth
 
 ## Update Expectations
 
@@ -30,12 +30,10 @@ The author of the downstream artifact maintains both ends of each relationship. 
 | Relationship | In the downstream file | In the source file |
 | --- | --- | --- |
 | Discussion → task, SCR, or feature spec | **Source discussion:** link to the summary | **Led to:** link to each resulting artifact |
-| SCR → task | **Implements:** link to the SCR | **Implemented by:** link to each implementing task |
-| SCR or task → feature spec update | In **Decision history**, say what changed and link the relevant SCR, task, and source discussion when known | **Specifies** or **Updates:** link to the feature spec |
+| SCR → task | Set `parent_id` on creation | List children by `parent_id` |
+| SCR or task → feature spec update | In the spec’s decision history, link the relevant work and discussion | Attach the spec path to the work item |
 
-For example, an SCR in `docs/scrs/` can cite `[DISCUSSION-002: smoother lyrics](../../tasks/discussions/DISCUSSION-002-smoother-lyrics.md)`. In that summary, add `Led to: [SCR-007: lyric treatment](../../docs/scrs/SCR-007-lyric-treatment.md)`. Use actual filenames and paths relative to the document containing each link. Append new decisions and sources without replacing earlier ones.
-
-Apply this when creating or changing related artifacts. When archiving a task, update incoming links to its new location and recheck its outgoing relative links. Existing projects do not need a retrospective backfill.
+Use work tools to add repository-relative references to YAML items. Link back to their stable paths from the relevant Markdown docs. Closing or reopening work does not move it.
 
 ## Default Ownership
 

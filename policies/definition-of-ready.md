@@ -41,7 +41,7 @@ Autonomous delivery may begin only when PMA has enough information to drive the 
 
 During autonomous delivery, PMA and Workflow Runner may make routine execution decisions on the PO's behalf only when repository precedent is clear and the decision does not alter core product behavior, core documentation truth, scope, constraints, or acceptance criteria.
 
-Routine PO-proxy decisions must be recorded in the task file under `Decisions Taken On PO Behalf` and reported to the PO after implementation.
+Routine PO-proxy decisions must be recorded with `nomadworks_work_decision_record` and reported to the PO after implementation.
 
 Core decisions must stop autonomous execution and be returned to the PO. Core decisions include product behavior, scope, acceptance criteria, core documentation truth, security/privacy/payment/auth/compliance, data/storage model, destructive or irreversible actions, new external dependencies, and high-risk deployment or release choices.
 

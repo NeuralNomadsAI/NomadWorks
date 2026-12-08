@@ -31,7 +31,7 @@ User request
   -> Developer / QA / UI-UX contribute by specialty
   -> Workflow Runner or PMA returns evidence and completion state
   -> PMA checks documentation closure
-  -> Commit and archive
+  -> Commit and record closure
 ```
 
 ## Full Team Responsibilities

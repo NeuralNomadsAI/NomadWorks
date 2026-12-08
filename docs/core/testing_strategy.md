@@ -11,7 +11,7 @@ We adhere to a strict test pyramid strategy to ensure 100% reliability.
 ## Policies
 - **100% Pass Rate:** All automated tests MUST pass. No "expected skips" are allowed.
 - **Feature-First Placement:** Tests must be placed alongside the code they test (e.g., `src/features/auth/tests/`).
-- **Implementation Evidence Collection:** Every `implementation` task must produce proof of testing (logs, screenshots) saved in `evidences/[feature_task_name]/`, where `feature_task_name` is the name of the folder created for the task in `tasks/todo/`.
+- **Implementation Evidence Collection:** Every `implementation` task must produce proof of testing (logs, screenshots) saved in `evidences/<task-id>/`, referenced by the implementation and verification records.
 - **Acceptance Criteria Coverage:** Evidence must map back to the task's numbered acceptance criteria so technical reviewers can confirm which requirement each artifact verifies.
 - **Regression:** A full regression suite must be run by the Developer before handing over for technical review.
 - **QA Output Contract:** QA handoffs should state the test strategy used, the results observed, the AC coverage achieved, any documentation impact, open risks, and the recommended next step.

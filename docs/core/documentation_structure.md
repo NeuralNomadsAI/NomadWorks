@@ -16,7 +16,7 @@ Use this hierarchy from broadest to most specific:
 2. `docs/domains/`: Stable product-area truth.
 3. `docs/features/`: Specific capability truth.
 4. `docs/architecture/`: Technical design and system patterns.
-5. `docs/scrs/`: Proposed and approved changes.
+5. `work/scrs/`: Proposed and approved changes.
 6. `docs/core/`: Workflow rules, operational guidance, and agent instructions.
 7. `docs/setup/` and `docs/guides/`: Operator-facing setup and usage documentation.
 
@@ -107,7 +107,7 @@ This directory holds technical design, patterns, contracts, and cross-cutting en
 
 Do not use it for product behavior specifications unless the content is primarily technical.
 
-### `docs/scrs/`
+### `work/scrs/`
 
 This directory holds change proposals and approval history.
 
@@ -152,4 +152,4 @@ When locating documentation:
 2. Check `docs/domains/` for the relevant product area.
 3. Check `docs/features/` for the exact capability.
 4. Check `docs/architecture/` for technical design.
-5. Check `docs/scrs/` for proposed or recently approved change history.
+5. Check `work/scrs/` for proposed or recently approved change history.

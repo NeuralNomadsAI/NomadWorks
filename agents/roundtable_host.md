@@ -4,6 +4,7 @@ mode: subagent
 hidden: true
 permissions:
   - { action: "*", resource: "*", effect: deny }
+  - { action: "nomadworks_work_common_*", resource: "*", effect: allow }
   - { action: nomadworks_roundtable_host, resource: "*", effect: allow }
   - { action: subagent, resource: "*", effect: allow }
 ---

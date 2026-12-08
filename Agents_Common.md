@@ -34,7 +34,7 @@ All agents MUST adhere to and assess for these principles in every turn:
 ## 4. Workflow & Collaboration (Two-Phase)
 
 Refer to `docs/core/agent_orchestration.md` for the full strategy. Key highlights:
-*   **Negotiation Phase:** Work starts with a **Spec Change Request (SCR)** file in `docs/scrs/`. No code is written until the SCR is approved by the Product Owner.
+*   **Negotiation Phase:** For work requiring an SCR, the PO approves the proposal in `work/scrs/` before implementation.
 *   **Delegated Execution Phase:** Once an SCR is triggered for implementation, the NomadWorks Collective executes the entire cycle (Task -> Dev -> QA -> Review -> Commit) within PMA-delegated task lifecycles.
 *   **Source of Truth:** SCR files track the *proposals*, Documentation tracks the *state*, and Tasks track the *work*.
 *   **Verification:** 100% test pass rate and internal sign-offs are required before delegated workflow closure.
@@ -43,7 +43,7 @@ Refer to `docs/core/agent_orchestration.md` for the full strategy. Key highlight
 
 ## 4.1 Task Model
 
-Every agent MUST read the task frontmatter first and follow the canonical task-routing rules in `docs/core/task_model.md`.
+Read work by exact ID using `nomadworks_work_common_get` (select `parts` or `all`). Only work tools may write SCR, task, or subtask YAML. Use the work tools visible to your role; never edit these files with shell or an editor. Use `nomadworks_work_common_list` instead of maintaining registries.
 
 That document defines:
 
@@ -65,12 +65,12 @@ That document defines:
 *   **.gitignore Updates:** Whenever repository changes introduce generated, temporary, or sensitive files, ensure ignore rules are updated appropriately.
 *   **Task Success Criteria:** No task is considered successful if there are failed tests, failed builds, or any other reason that prevents successful deployment. Any such issues must be fixed, even if the cause is not directly related to the current changes.
 *   **Acceptance Criteria Traceability:** Every task must define numbered acceptance criteria (`AC-1`, `AC-2`, ...) and the final evidence must trace verification back to those criteria.
-*   **Delegation:** PMA and Workflow Runner use native `subagent`. Root sessions receive a background launch receipt; when the caller already has a parent, a NomadWorks call waits for its child’s report. Only act on dependent work after the report. Specialists do not delegate. Provide a task file and instruct every specialist to read it.
+*   **Delegation:** PMA and Workflow Runner use native `subagent`. Root sessions receive a background launch receipt; when the caller already has a parent, a NomadWorks call waits for its child’s report. Only act on dependent work after the report. Specialists do not delegate. Provide the task ID and required evidence to every specialist.
 *   **Child Session Names:** Give each child a short task-specific `description`, such as `[TL] Review lyric rendering`. The prefix identifies the child, not the parent: `[PMA]`, `[WR]`, `[BA]`, `[TA]`, `[TL]`, `[DEV]`, `[QA]`, or `[UX]`. NomadWorks adds it automatically if omitted.
 *   **Reporting:** Specialists return ordinary replies to the parent that launched them. OpenCode reports each child round independently. The runner labels intermediate progress, identifies outstanding work and gives a final recommendation once evidence is ready. Its end-of-round replies go back to PMA automatically; do not poll or manually relay them.
 *   **Economical Task Planning:** All agents should plan their tasks to be economical and smart to reduce requests usage. One such trick could be to use batched requests when appropriate.
 *   **External Dependency Management:** Follow the repository's development policy when selecting, updating, or initializing external dependencies.
-*   **Post-Implementation Task Updates:** After completing their implementation step, each subagent MUST update the task file with a section titled `# Post Implementation Task Updates`, followed by a `## <Agent Name>: Post Implementation Expectations` heading. Under this heading, they should provide a bulleted list of observable outcomes or expected changes.
+*   **Execution records:** Implementers append implementation reports, QA and Tech Lead append verification results, and designers append visual reviews. Any agent can append notes. Report findings in roundtable replies during a table; the caller links the published summary afterward.
 *   **Discrepancy Resolution Policy:** Any discrepancy found during a task, regardless of its perceived impact or direct relevance to the current task, MUST be explicitly noted, documented, and rectified. No discrepancies, minor or otherwise, shall be overlooked or excluded from the resolution process.
 *   **100% Automated Test Pass Rate Policy:** All automated tests MUST pass successfully with a 100% pass rate. No 'expected skips' or failures are acceptable. Any test that currently skips or fails must either be fixed to pass or removed (with documented reasoning).
 
@@ -78,9 +78,9 @@ That document defines:
 
 *   **The 3-Attempt Rule:** If a Developer fails to resolve an issue after three attempts, it is escalated to the Technical Architect.
 *   **Task Lifecycle:** PMA reviews -> Updates task file -> Assigns next agent.
-*   **Artifact links:** When you create or update a task, SCR, or feature spec because of a discussion or another artifact, link back to the source **inside the resulting file**. Add a reciprocal link in the source showing what it led to. Use descriptive, file-relative Markdown links and the durable discussion summary in `tasks/discussions/`, not the runtime transcript. When moving or archiving a file, fix links in both directions.
-*   **Discussion handoffs:** If another agent needs to take action, assign a task with a `Discussion Record` and track it under `Active Discussions` in `tasks/current.md`. If the direct outcome is an SCR or feature spec instead, link it directly; no placeholder task is needed.
-*   **Task Reopening:** If a task that was thought to be complete later needs unresolved discrepancies fixed or minor same-scope changes after implementation, reuse the same task file, move it back into `Active`, and record the reason in the task's `Reopen History` rather than creating a brand new task.
+*   **Artifact links:** On work items, use `nomadworks_work_common_add_reference` with the repository-relative path. In Markdown sources, link back to the stable YAML path. Parent/child relationships are recorded by `parent_id` and listed by parent; do not duplicate child lists.
+*   **Discussion handoffs:** Record the handoff as a note, reference the durable discussion summary, and assign the work by ID.
+*   **Task reopening:** PMA reopens the same ID by transitioning to the stage that needs work, supplying the reason. The transition records history and clears the old disposition.
 *   **Resume Continuity:** Keep the task file ID. Continue native children with `subagent` and their `sessionID`; use the same native child ID for PMA follow-ups to a runner. Refer to prior evidence when reopening a task.
 *   **Documentation Closure Ownership:** The Product Manager Agent is the final owner of confirming whether product and technical documentation updates were completed or explicitly marked unnecessary before task closure.
 *   **Git Strategy:** PMA remains the final workflow-closure authority. Tech Lead is the default commit authority for direct execution paths, and Workflow Runner may perform the delegated final commit only in explicit full-team complex workflows.
@@ -88,7 +88,7 @@ That document defines:
 *   **Commit Message Policy:** Every commit message must follow the repository's active commit messaging policy.
 *   **Implementation Evidence Collection:** Every `implementation` task must produce the verification artifacts required by the repository's testing and evidence policy.
 *   **Atomic Commitment:** A task is only complete when the code AND the "Truth" documentation (`docs/product/`, `docs/architecture/`, etc.) are updated in a single atomic commit. The SCR file is then marked as `Implemented`.
-*   **Batch Integrity:** In delegated workflow mode, the PMA should aim to complete the entire assigned batch. If a single task is blocked, it is isolated in `tasks/blocked/`, and the PMA continues with the rest of the batch if possible.
+*   **Batch integrity:** Record an impediment using the `blocked` transition and continue independent work where possible.
 
 ## 7. Repository Documentation Policy
 

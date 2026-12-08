@@ -36,9 +36,9 @@ Discussion lifecycle:
 
 ## When A Discussion Becomes Workflow-Relevant
 
-Every tracked discussion should lead to an identifiable outcome: a new or updated task, SCR, or feature spec. Reuse the existing file when revising work. For a new SCR or task, PMA or BA uses `nomadworks_create_work_artifact`; a Technical Architect defining a technical task can create it directly. If Tech Lead identifies the need in discussion, hand the summary to the agent who will define the work.
+Every tracked discussion should lead to an identifiable outcome: a new or updated task, SCR, or feature spec. Reuse the existing file when revising work. For a new SCR or task, PMA or BA uses `nomadworks_work_define_create`; a Technical Architect defining a technical task can create it directly. If Tech Lead identifies the need in discussion, hand the summary to the agent who will define the work.
 
-The author adds a **Source discussion** link in the outcome file and a **Led to** link in the discussion summary. List each outcome if there is more than one. For a task handoff, also record the reasoning in its `Discussion Record`, assign the next agent, and track the task under `Active Discussions` in `tasks/current.md`.
+The author attaches the summary to the work item with `nomadworks_work_common_add_reference` and links the stable YAML path from the summary. Record handoff reasoning in a note and assign the work by ID.
 
 If the BA is still writing the summary, use the target path returned by Stop Discussion for the source link. Wait for successful summarization before editing the summary itself. If the outcome is not yet decided, record **Outcome pending** rather than inventing a destination; PMA follows up when the outcome is known. When reopening or revising a summary, preserve its existing outcome links.
 
@@ -62,4 +62,4 @@ Start a discussion when the user begins discussing new work, feature changes, im
 
 - Direct discussion is allowed.
 - Orchestration still belongs to PMA.
-- Hand off the linked artifact rather than relying on chat history. A registry entry helps agents find active work; it does not replace the source link in the artifact itself.
+- Hand off the linked artifact rather than relying on chat history. Use the durable summary rather than the runtime transcript.

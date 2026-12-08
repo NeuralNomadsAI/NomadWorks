@@ -39,10 +39,6 @@ When PMA initializes the repository, NomadWorks creates:
 - `.nomadworks/generated/agents/README.md`
 - `.nomadworks/generated/policies/README.md`
 - `codemap.yml`
-- `tasks/current.md`
-- `tasks/done.md`
-- `docs/scrs/current.md`
-- `docs/scrs/done.md`
 
 ## 4. Configure NomadWorks
 

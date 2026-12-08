@@ -61,13 +61,16 @@ class Model(http.server.BaseHTTPRequestHandler):
                     assert all("Reviewed by " + speaker in results[-1] for speaker in ("qa_engineer", "tech_lead"))
                     calls = [("nomadworks_roundtable_host", {"id": table_id, "summary": "# Export label\n\nBoth specialists reviewed the export label. Neither added a concern in round two."})]
         elif role == "pma" and n == 1:
-            calls = [("subagent", {"agent":"workflow_runner", "description":"Review demo", "prompt":"Task File: tasks/demo.md\nGet QA and Tech Lead reviews."})]
+            calls = [("nomadworks_work_define_create", {"kind": "task", "title": "Review demo", "complexity": "complex",
+                                                        "track": "implementation", "slice": "qa"})]
+        elif role == "pma" and n == 2:
+            calls = [("subagent", {"agent":"workflow_runner", "description":"Review demo", "prompt":"Task ID: TASK-001\nGet QA and Tech Lead reviews."})]
         elif role == "runner" and n == 1:
-            calls = [("subagent", {"agent": agent, "description": "Review demo", "prompt": "Review tasks/demo.md."})
+            calls = [("subagent", {"agent": agent, "description": "Review demo", "prompt": "Review TASK-001."})
                      for agent in ("qa_engineer", "tech_lead")]
         elif role == "pma" and "ROOT_TIMING_CHECK" in str(msgs) and not timing_started.is_set():
             timing_started.set()
-            calls = [("subagent", {"agent": agent, "description": "Timing check", "prompt": "TIMING_LEAF: Review tasks/demo.md."})
+            calls = [("subagent", {"agent": agent, "description": "Timing check", "prompt": "TIMING_LEAF: Review TASK-001."})
                      for agent in ("developer", "qa_engineer")]
         if calls:
             delta = {"tool_calls": [{"index": i, "id": f"call_{role}_{n}_{i}", "type": "function",
@@ -133,8 +136,6 @@ def run(tmp, model):
         (additions / f"{agent}.md").write_text("SMOKE_ROLE_" + label)
     (project / ".nomadworks/nomadworks.yaml").write_text(
         "enabled: true\nteam_mode: full\n")
-    (project / "tasks").mkdir()
-    (project / "tasks/demo.md").write_text("---\ntrack: implementation\n---\n")
     (project / "opencode.json").write_text(json.dumps({
         "plugins": [os.getenv("NOMADWORKS_SMOKE_PACKAGE", str(ROOT))], "model": "fixture/tester", "experimental": {"subagent_depth": 1},
         "compaction": {"auto": False}, "providers": {"fixture": {"name": "Fixture",

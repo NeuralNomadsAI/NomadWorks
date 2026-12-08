@@ -7,10 +7,9 @@ This document outlines the communication protocols for the project.
 - **Background reports:** Return results to the session that delegated the work. Native children report each round. Independent runner specialist calls block the same model step until their native reports arrive. OpenCode delivers the runner’s ordinary reply to its parent; PMA decides task closure.
 - **Clarification:** Ask the delegating parent. The runner escalates product decisions to PMA.
 
-## Task Lifecycle & Folders
-- **Root Directory:** `tasks/`
-- **Folders:** `todo/`, `blocked/`, `done/`.
-- **Handoffs:** PMA reviews output -> Updates task file -> Assigns next agent.
+## Task Lifecycle
+- Use `nomadworks_work_common_list` to find current-checkout items. Coordinate by ID; task transitions update the YAML status in place. Use the assignment tool for handoffs.
+
 - **Parallelism:** One shared-worktree implementation task may be active at a time. Investigation and spec tasks may proceed in parallel when they avoid conflicting edits.
 
 ## Escalation Policy (The "3-Attempt Rule")

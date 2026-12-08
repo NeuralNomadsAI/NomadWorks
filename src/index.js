@@ -9,7 +9,7 @@ import { busyLegacyRunners, workflowOwnership } from "./workflow.js";
 import { ensureRunnerDepth } from "./project-config.js";
 import { specialistBarrier, specialistRoles } from "./specialists.js";
 import { roundtables } from "./roundtable.js";
-import { artifactKinds, createWorkArtifact } from "./work-artifacts.js";
+import { canUseWorkTool, isWorkTool, workGroups, workTools } from "./work-tools.js";
 import { Plugin } from "@opencode/plugin";
 import { nomadworks_validate_logic } from "./validate_logic.js";
 
@@ -868,20 +868,7 @@ async function setupNomadWorks(ctx) {
     }
   }
   const tools = {
-    nomadworks_create_work_artifact: tool({
-      description: "Create an SCR, task, or subtask from its template. Returns the new ID and checkout-relative Markdown path to edit. PMA and BA may create all three; Technical Architect may create tasks and subtasks.",
-      args: {
-        kind: { type: "string", enum: ["scr", "task", "subtask"] },
-        title: string("Short title for the new artifact"),
-        scr: string("Task only: existing SCR ID in this checkout. Omit for a standalone task."),
-        parent: string("Subtask only, required: existing parent task ID in this checkout. Its SCR is inherited.")
-      },
-      required: ["kind", "title"],
-      execute(args, context) {
-        if (repoCfg.enabled !== true) throw new Error("Initialize NomadWorks before creating work artifacts.");
-        return JSON.stringify(createWorkArtifact(args, context, PKG_ROOT));
-      }
-    }),
+    ...workTools,
     nomadworks_init: tool({
       description: "Initialize the NomadWorks workflow and CodeMap in the current repository",
       args: {
@@ -933,30 +920,6 @@ async function setupNomadWorks(ctx) {
         }
 
         scaffoldNomadworksReadmes(context.worktree);
-
-        // Scaffold Task Registries
-        const tasksDir = path.join(context.worktree, "tasks");
-        const scrsDir = path.join(context.worktree, "docs", "scrs");
-        if (!fs.existsSync(tasksDir)) fs.mkdirSync(tasksDir, { recursive: true });
-        if (!fs.existsSync(scrsDir)) fs.mkdirSync(scrsDir, { recursive: true });
-
-        const currentPath = path.join(tasksDir, "current.md");
-        const donePath = path.join(tasksDir, "done.md");
-        const scrsCurrentPath = path.join(scrsDir, "current.md");
-        const scrsDonePath = path.join(scrsDir, "done.md");
-        
-        if (!fs.existsSync(currentPath)) {
-          fs.writeFileSync(currentPath, "# Current Tasks (Backlog)\n\n## 💬 Active Discussions\n- (None)\n\n## 🚀 Active\n- (None)\n\n## 📋 Todo\n- (None)\n\n## 🛑 Blocked\n- (None)\n", "utf8");
-        }
-        if (!fs.existsSync(donePath)) {
-          fs.writeFileSync(donePath, "# Completed Tasks (Registry)\n\n| Date | Task ID | SCR ID | Commit | Summary |\n| :--- | :--- | :--- | :--- | :--- |\n", "utf8");
-        }
-        if (!fs.existsSync(scrsCurrentPath)) {
-          fs.writeFileSync(scrsCurrentPath, "# Current Spec Change Requests (Backlog)\n\n## 🚀 Active/Review\n- (None)\n\n## 📋 Approved (Ready for Implementation)\n- (None)\n\n## 💡 Proposed\n- (None)\n", "utf8");
-        }
-        if (!fs.existsSync(scrsDonePath)) {
-          fs.writeFileSync(scrsDonePath, "# Implemented Spec Change Requests\n\n| Date | SCR ID | Title | Related Feature | Task ID |\n| :--- | :--- | :--- | :--- | :--- |\n", "utf8");
-        }
 
         loadRepository();
         if (configError) return `FAIL: Fix the existing NomadWorks configuration before activating the team.\n${configError}`;
@@ -1270,7 +1233,7 @@ async function setupNomadWorks(ctx) {
         const defaults = repoCfg.defaults || {};
         const settings = { ...defaults, ...data, ...agentOverride };
         const mode = agentOverride.mode || data.mode || "subagent";
-        const agentTools = { ...data.tools, ...agentOverride.tools };
+        const agentTools = { ...Object.fromEntries(workGroups(id).map(pattern => [pattern, true])), ...data.tools, ...agentOverride.tools };
         for (const name of agentOverride.tools_add || []) agentTools[name] = true;
         for (const name of agentOverride.tools_remove || []) delete agentTools[name];
         const permissions = [
@@ -1328,7 +1291,9 @@ ${YAML.stringify(dumpConfig).trim()}
     editor.default("product_manager");
   });
   await ctx.session.hook("context", event => {
-    if (repoCfg.enabled !== true || !artifactKinds(event.agent).length) delete event.tools.nomadworks_create_work_artifact;
+    for (const name of Object.keys(event.tools)) {
+      if (isWorkTool(name) && (repoCfg.enabled !== true || !canUseWorkTool(event.agent, name))) delete event.tools[name];
+    }
     if (event.agent !== "roundtable_host") delete event.tools.nomadworks_roundtable_host;
     if (!["product_manager", "workflow_runner"].includes(event.agent)) delete event.tools.nomadworks_roundtable;
     if (repoCfg.enabled && agentSnapshot[event.agent] && event.tools.subagent) {
@@ -1361,8 +1326,9 @@ ${YAML.stringify(dumpConfig).trim()}
       editor.add({
         ...definition,
         name,
-        options: { permission: name, ...(name.startsWith("nomadworks_roundtable") || name === "nomadworks_create_work_artifact" ? { codemode: false } : {}) },
+        options: { permission: name, ...(name.startsWith("nomadworks_roundtable") || isWorkTool(name) ? { codemode: false } : {}) },
         async execute(args, context) {
+          if (isWorkTool(name) && repoCfg.enabled !== true) throw new Error("Initialize NomadWorks before using work tools.");
           const session = await ctx.session.get({ sessionID: context.sessionID });
           if (checkoutRoot(session.location.directory) !== worktree) {
             return { content: "FAIL: This session is outside the plugin's current worktree." };

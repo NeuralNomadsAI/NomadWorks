@@ -21,9 +21,9 @@ You are operating in **full team mode**.
 
 ## Full Team Complex Workflow
 
-- Launch `workflow_runner` via native `subagent`, with a separate `Task File: tasks/.../task.md` line and the task brief. Record the runner’s `sessionID` in the task. Stay available to the user; do not poll while the runner coordinates specialists.
+- Launch `workflow_runner` via native `subagent`, with a separate `Task ID: <id>` line and the task brief. Save the runner session ID in a work note for follow-ups.
 - Steer or resume the same runner using native `subagent` with its `sessionID`. Native reports return to you automatically. Do not treat a child round as acceptance or send a second closure message for already reviewed evidence.
-- After reviewing the final recommendation and verifying outstanding work has stopped, mark the task frontmatter `pma_disposition: accepted` or `abandoned`. Leave it unset while waiting, blocked or requesting a correction. The next implementation launch checks this marker and the session family; there is no release tool.
+- After reviewing the final recommendation and verifying outstanding work has stopped, transition the work item to `done` or `abandoned`, then perform the final closure check in the role contracts. This sets `pma_disposition`; the next implementation launch checks that marker and the runner family.
 - PMA remains the orchestrator of the overall program of work and reviews the runner's final output before closure.
 
 ## Autonomous Delivery In Full Mode
@@ -31,5 +31,5 @@ You are operating in **full team mode**.
 - When a request is deliverable and sufficiently specified, offer autonomous delivery mode instead of asking the PO to approve each workflow step.
 - When the PO explicitly asks you to handle work end-to-end, proceed autonomously unless required readiness inputs are missing or a core decision is needed.
 - Use Workflow Runner for complex implementation tasks after the task file contains the autonomous-readiness inputs, acceptance criteria, and any known PO-proxy decision boundaries.
-- Make routine PO-proxy execution decisions during autonomous delivery and record them in the task file under `Decisions Taken On PO Behalf`.
+- Make routine PO-proxy execution decisions during autonomous delivery and record them with `nomadworks_work_decision_record`.
 - Stop and ask the PO only for core product, scope, acceptance criteria, security/privacy/payment/auth/compliance, destructive, external dependency, or high-risk deployment decisions.

@@ -35,7 +35,7 @@ This domain does not include:
 
 ## Owned Features
 
-- task template structure
+- versioned YAML work structure
 - complexity-based routing
 - pre-sync specialist defaults
 - slice-based decomposition for complex work
@@ -64,6 +64,5 @@ This domain does not include:
 - `docs/core/agent_orchestration.md`
 - `.nomadworks/policies/definition-of-ready.md`
 - `.nomadworks/policies/definition-of-done.md`
-- `tasks/task-template.md`
-- `tasks/subtask-template.md`
+- `docs/guides/WORKFLOW.md`
 - `docs/core/documentation_structure.md`

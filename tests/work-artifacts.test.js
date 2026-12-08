@@ -2,86 +2,139 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
-import { afterEach, expect, test } from "@jest/globals";
-import { createWorkArtifact } from "../src/work-artifacts.js";
+import { beforeEach, afterEach, expect, test } from "@jest/globals";
+import YAML from "yaml";
+import { workTools } from "../src/work-tools.js";
+import { readWork } from "../src/work-artifacts.js";
+import { nomadworks_validate_logic } from "../src/validate_logic.js";
 
-const bundle = fileURLToPath(new URL("../", import.meta.url));
-const roots = [];
-function fixture() {
-  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "work-artifacts-")));
-  roots.push(root);
-  const worktree = path.join(root, "repo");
-  fs.mkdirSync(worktree);
-  return {
-    root, worktree,
-    create: (kind, scr, parent) => createWorkArtifact({ kind, title: "New work", scr, parent }, { agent: "product_manager", worktree }, bundle),
-    git: (...args) => execFileSync("git", args, { cwd: worktree, stdio: "pipe" }),
-    write(relative, content = "") {
-      const target = path.join(worktree, relative);
-      fs.mkdirSync(path.dirname(target), { recursive: true });
-      fs.writeFileSync(target, content);
-    }
-  };
+let root, dir;
+beforeEach(() => {
+  root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "work-items-")));
+  dir = path.join(root, "repo");
+  fs.mkdirSync(dir);
+});
+afterEach(() => fs.rmSync(root, { recursive: true, force: true }));
+
+function call(name, args, agent = "product_manager") {
+  return JSON.parse(workTools[`nomadworks_work_${name}`].execute(args, { agent, worktree: dir }));
 }
-afterEach(() => {
-  for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true });
+const task = { kind: "task", title: "Export", complexity: "standard", track: "implementation", slice: "logic" };
+const create = args => call("define_create", args);
+
+test("creates all three kinds at permanent paths with valid work-specific routing and ancestry", () => {
+  const scr = create({ kind: "scr", title: "Résumé: #1" });
+  const first = create({ ...task, parent_id: scr.id, criteria: "Quoted: 'a:b'\nSecond criterion." });
+  const child = create({ kind: "subtask", title: "CSV tests", parent_id: first.id, slice: "qa" });
+  expect(child).toMatchObject({ path: "work/subtasks/SCR-001-T01.01.yaml", complexity: "standard", track: "implementation", slice: "qa" });
+  expect(create({ ...task, parent_id: scr.id }).id).toBe("SCR-001-T02");
+  expect(create(task).id).toBe("TASK-001");
+  expect(() => create({ ...task, kind: "subtask", parent_id: child.id })).toThrow(/parent task/);
+  expect(() => create({ ...task, parent_id: "SCR-003" })).toThrow(/No SCR-003/);
+  expect(() => create({ kind: "task", title: "Incomplete" })).toThrow(/complexity/);
+  call("define_update_brief", { id: first.id, title: "Renamed" });
+  expect(readWork(dir, first.id).criteria).toBe("Quoted: 'a:b'\nSecond criterion.");
+  expect(fs.existsSync(path.join(dir, first.path))).toBe(true);
 });
 
-test("counts committed branch-only and uncommitted worktree artifacts without allocating in either", () => {
-  const f = fixture();
-  f.git("init", "-b", "main");
-  f.git("-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "--allow-empty", "-m", "base");
-  f.git("switch", "-c", "archived");
-  f.write("docs/scrs/done/archived-proposal.md", "---\nid: SCR-2025-01-01-098\n---\n");
-  f.git("add", "docs");
-  f.git("-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-m", "proposal");
-  f.git("switch", "main");
-  const other = path.join(f.root, "other checkout");
-  f.git("worktree", "add", "--detach", other);
-  fs.mkdirSync(path.join(other, "tasks/done"), { recursive: true });
-  fs.writeFileSync(path.join(other, "tasks/done/TASK-2026-12-07-045-prior.md"), "# Old task");
-  fs.writeFileSync(path.join(other, "tasks/done/TASK-045.07-prior-slice.md"), "# Archived slice");
-  f.write("tasks/done/TASK-045-duplicate.md");
-  f.write("tasks/todo/TASK-800-bound.md", "---\nid: TASK-800\nscr: SCR-001\n---\n");
-  expect(f.create("scr").id).toBe("SCR-099");
-  expect(f.create("task").id).toBe("TASK-046");
-  const subtask = f.create("subtask", undefined, "TASK-045");
-  expect(subtask.id).toBe("TASK-045.08");
-  expect(fs.readFileSync(path.join(f.worktree, subtask.path), "utf8")).toContain("scr: null\n");
-  expect(() => f.create("task", "SCR-2025-01-01-098")).toThrow(/does not exist in this checkout/);
+test("allocation sees local branches and other worktrees; listing never does", () => {
+  const git = (...args) => execFileSync("git", args, { cwd: dir, stdio: "pipe" });
+  git("init", "-b", "main");
+  git("-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "--allow-empty", "-m", "base");
+  git("switch", "-c", "archived");
+  const scr = create({ kind: "scr", title: "Earlier" });
+  const original = path.join(dir, scr.path);
+  fs.renameSync(original, path.join(path.dirname(original), "SCR-2024-01-15-042.yaml"));
+  git("add", "work");
+  git("-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-m", "archive");
+  git("switch", "main");
+  const other = path.join(root, "other checkout");
+  git("worktree", "add", "--detach", other);
+  fs.mkdirSync(path.join(other, "work/tasks"), { recursive: true });
+  fs.writeFileSync(path.join(other, "work/tasks/TASK-2026-12-07-075.yaml"), "");
+  expect(create({ kind: "scr", title: "Today" }).id).toBe("SCR-043");
+  expect(create(task).id).toBe("TASK-076");
+  expect(call("common_list", {}).items).toHaveLength(2);
 });
 
-test("a subtask requires a local top-level task and inherits rather than accepts an SCR", () => {
-  const f = fixture();
-  const task = f.create("task");
-  expect(() => f.create("subtask")).toThrow(/requires a parent task/);
-  expect(() => f.create("subtask", undefined, "TASK-002")).toThrow(/does not exist/);
-  expect(() => f.create("subtask", "SCR-001", task.id)).toThrow(/only for an SCR-bound task/);
-  const subtask = f.create("subtask", undefined, task.id);
-  expect(() => f.create("subtask", undefined, subtask.id)).toThrow(/requires a parent task/);
-  expect(() => f.create("task", undefined, task.id)).toThrow(/only for a subtask/);
-});
-test("sequences tasks within their parent SCR, excluding subtasks and other scopes", () => {
-  const f = fixture();
-  f.write("docs/scrs/SCR-2024-10-01-007-older.md");
-  f.write("docs/scrs/SCR-012-next.md");
-  f.write("tasks/done/old/task.md", "---\nid: TASK-2023-01-02-021\nscr: SCR-2024-10-01-007\n---\n");
-  f.write("tasks/done/TASK-099-subtask.md", "---\nid: TASK-099\nscr: SCR-2024-10-01-007\nparent: TASK-021\n---\n");
-  expect(f.create("task", "SCR-2024-10-01-007").id).toBe("SCR-2024-10-01-007-T22");
-  expect(f.create("task", "SCR-2024-10-01-007").id).toBe("SCR-2024-10-01-007-T23");
-  expect(f.create("task", "SCR-012").id).toBe("SCR-012-T01");
-  expect(f.create("task").id).toBe("TASK-001");
-  expect(f.create("scr").id).toBe("SCR-013");
+test("separate updates preserve prose and attributed evidence, references link only once", () => {
+  const { id } = create(task);
+  call("define_set_criteria", { id, text: "AC-1: Keep headers" }, "business_analyst");
+  call("design_set_technical_plan", { id, text: "Stream" }, "technical_architect");
+  call("coordinate_set_execution_plan", { id, text: "Build then test" }, "workflow_runner");
+  call("implement_add_report", { id, summary: "CSV ready" }, "developer");
+  call("verify_add_result", { id, finding: "Missing header", verdict: "fail" }, "qa_engineer");
+  call("verify_add_result", { id, finding: "Header present", verdict: "pass", evidence: "test.log" }, "qa_engineer");
+  call("visual_add_review", { id, finding: "Readable", verdict: "good" }, "ui_ux_designer");
+  call("decision_record", { id, decision: "Use CSV", reason: "PO request", decided_by: "Product Owner" }, "business_analyst");
+  for (let i = 0; i < 2; i++) call("common_add_reference", { id, path: "discussions/table.md" });
+  call("common_add_note", { id, text: "reviewed" }, "roundtable_host");
+  const item = readWork(dir, id);
+  expect(item.technical_plan).toBe("Stream");
+  expect(item.execution_plan).toBe("Build then test");
+  expect(item.verification.map(entry => entry.verdict)).toEqual(["fail", "pass"]);
+  expect(item.references).toHaveLength(1);
+  expect(item.notes[0].author).toBe("roundtable_host");
+  expect(call("common_get", { id, parts: ["criteria"] })).toEqual({ id, criteria: "AC-1: Keep headers" });
 });
 
-test("never overwrites an occupied target or creates through a symlink", () => {
-  const f = fixture();
-  const prior = "---\nid: SCR-000\n---\nKeep me";
-  f.write("docs/scrs/SCR-001-new-work.md", prior);
-  expect(() => f.create("scr")).toThrow(/EEXIST/);
-  expect(fs.readFileSync(path.join(f.worktree, "docs/scrs/SCR-001-new-work.md"), "utf8")).toBe(prior);
-  fs.symlinkSync(f.root, path.join(f.worktree, "tasks"));
-  expect(() => f.create("task")).toThrow(/symlink/);
-  expect(fs.existsSync(path.join(f.root, "todo"))).toBe(false);
+test("bounded pagination filters by metadata with stable cursors", () => {
+  for (let i = 0; i < 3; i++) create(task);
+  call("coordinate_assign", { id: "TASK-002", assigned_to: "developer" });
+  const page = call("common_list", { query: "EXPORT", slice: "logic", limit: 2 });
+  expect(page.next_cursor).toBe("TASK-002");
+  expect(call("common_list", { cursor: page.next_cursor }).items.map(item => item.id)).toEqual(["TASK-003"]);
+  expect(call("common_list", { assigned_to: "developer" }).items).toHaveLength(1);
+  expect(() => call("common_list", { limit: 101 })).toThrow();
+});
+
+test("task state machine supports blocking, resuming, correction, acceptance and reopening in place", () => {
+  const { id } = create(task);
+  const move = to => call("coordinate_transition_task", { id, to });
+  expect(() => move("done")).toThrow(/Cannot transition/);
+  for (const state of ["pre_task_sync", "blocked"]) move(state);
+  expect(() => move("in_progress")).toThrow(/Cannot transition/);
+  for (const state of ["pre_task_sync", "ready", "in_progress", "in_verification", "post_task_sync", "in_progress",
+    "in_verification", "post_task_sync", "awaiting_acceptance", "done", "done"]) move(state);
+  expect(readWork(dir, id).history.filter(event => event.to === "done")).toHaveLength(1);
+  expect(readWork(dir, id).pma_disposition).toBe("accepted");
+  move("in_progress");
+  expect(readWork(dir, id).pma_disposition).toBeNull();
+  move("abandoned");
+  expect(readWork(dir, id).pma_disposition).toBe("abandoned");
+});
+
+test("SCR transitions use their own lifecycle; the runner can mark delivery implemented only", () => {
+  const { id } = create({ kind: "scr", title: "Spec" });
+  const move = (to, agent) => call("scr_transition", { id, to, reason: "PO decision" }, agent);
+  expect(() => move("approved")).toThrow(/Cannot transition/);
+  move("review", "business_analyst");
+  expect(() => move("approved", "workflow_runner")).toThrow(/only mark/);
+  move("approved", "business_analyst");
+  move("implemented", "workflow_runner");
+  expect(readWork(dir, id).history[1].reason).toBe("PO decision");
+});
+
+test("invalid YAML, schema, identity, symlinks and concurrent writes cannot overwrite work", async () => {
+  const { id, path: relative } = create(task);
+  const file = path.join(dir, relative);
+  const item = readWork(dir, id);
+  const original = fs.readFileSync(file, "utf8");
+  const note = () => call("common_add_note", { id, text: "Hello" });
+  fs.writeFileSync(`${file}.lock`, "busy");
+  expect(note).toThrow(/EEXIST/);
+  expect(fs.readFileSync(file, "utf8")).toBe(original);
+  fs.unlinkSync(`${file}.lock`);
+  for (const invalid of ["id: [", YAML.stringify({ ...item, id: "TASK-005" }), YAML.stringify({ ...item, criteria: [] }),
+    YAML.stringify({ ...item, schema_version: 9 }), YAML.stringify({ ...item, unknown: true })]) {
+    fs.writeFileSync(file, invalid);
+    expect(note).toThrow(/Invalid work item/);
+    expect(fs.readFileSync(file, "utf8")).toBe(invalid);
+  }
+  fs.writeFileSync(path.join(dir, "codemap.yml"), "scope: repo\n");
+  expect((await nomadworks_validate_logic(dir)).errors.join(" ")).toContain("Invalid work item");
+  fs.unlinkSync(file);
+  fs.symlinkSync(path.join(dir, "codemap.yml"), file);
+  expect(note).toThrow(/regular work file/);
+  expect(() => call("common_get", { id: "../TASK-001" })).toThrow();
 });

@@ -20,7 +20,7 @@ This document maps the major product domains and the features that belong to the
 
 - **Purpose:** Defines how tasks are classified, discussed, executed, verified, and archived.
 - **Owned Features:** `tiny` / `standard` / `complex` routing, pre-sync quorum rules, task templates, evidence expectations.
-- **Primary Docs:** `docs/domains/task-lifecycle/OVERVIEW.md`, `docs/core/task_model.md`, `tasks/task-template.md`
+- **Primary Docs:** `docs/domains/task-lifecycle/OVERVIEW.md`, `docs/core/task_model.md`, `docs/guides/WORKFLOW.md`
 
 ### Documentation System
 

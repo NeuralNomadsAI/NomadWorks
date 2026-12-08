@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
-import YAML from "yaml";
+import { readWork } from "./work-artifacts.js";
 
 // This file records task ownership, not execution status. Native child reports
 // (including failure/cancellation) never release the worktree.
@@ -13,43 +13,32 @@ export function workflowOwnership(worktree) {
     catch (error) { if (error.code === "ENOENT") return null; throw error; }
   };
   const callKey = event => JSON.stringify([event.sessionID, event.messageID, event.id]);
-  function taskInfo(relative) {
-    const absolute = fs.realpathSync(path.resolve(worktree, relative));
-    const task = path.relative(worktree, absolute);
-    if (!task.startsWith(`tasks${path.sep}`) || !task.endsWith(".md")) throw new Error("Expected a task Markdown file under tasks/.");
-    const header = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(fs.readFileSync(absolute, "utf8"));
-    return { task, fields: header ? YAML.parse(header[1]) || {} : {} };
-  }
   function closed(owner) {
-    // PMA records its decision on the task, even if the runner already moved it.
-    const archived = owner.task.replace(/^tasks\/(todo|active|blocked)\//, "tasks/done/");
-    const candidate = [owner.task, archived].find(p => fs.existsSync(path.resolve(worktree, p)));
-    if (!candidate) return false;
-    const { fields } = taskInfo(candidate);
-    return (!owner.taskID || fields.id === owner.taskID) && ["accepted", "abandoned"].includes(fields.pma_disposition);
+    return ["accepted", "abandoned"].includes(readWork(worktree, owner.taskID).pma_disposition);
   }
   async function before(event, ctx) {
     if (event.agent !== "product_manager") throw new Error("Only PMA may delegate to Workflow Runner.");
     const owner = read();
     if (owner?.runner && owner.runner === event.input.sessionID && owner.parent === event.sessionID) {
-      if (closed(owner)) throw new Error("Clear the task's PMA disposition before resuming a closed implementation.");
+      if (closed(owner)) throw new Error("Reopen the work item before resuming a closed implementation.");
       return;
     }
-    const requested = /^Task File:[ \t]*(.+?)\s*$/mi.exec(event.input.prompt)?.[1];
-    if (!requested) throw new Error("Include a line 'Task File: tasks/.../task.md' in the Workflow Runner prompt.");
-    const { task, fields } = taskInfo(requested);
-    if (["investigation", "spec"].includes(fields.track)) return;
-    if (["accepted", "abandoned"].includes(fields.pma_disposition)) throw new Error("Reopen the task before launching implementation.");
+    const taskID = /^Task ID:[ \t]*(\S+)[ \t]*$/mi.exec(event.input.prompt)?.[1];
+    if (!taskID) throw new Error("Include a separate 'Task ID: <id>' line in the Workflow Runner prompt.");
+    const item = readWork(worktree, taskID);
+    if (item.kind === "scr") throw new Error("Expected a task or subtask ID, not an SCR.");
+    if (item.pma_disposition) throw new Error("Reopen the task before launching implementation.");
+    if (["investigation", "spec"].includes(item.track)) return;
     if (owner) {
       if (!owner.runner || !closed(owner) || !(await familyIdle(ctx, owner.runner))) {
-        throw new Error(`Implementation reserved for ${owner.task}. PMA must review the task and its runner family must finish first.`);
+        throw new Error(`Implementation reserved for ${owner.taskID}. PMA must review the task and its runner family must finish first.`);
       }
       // Another launch may have reclaimed this file during the family lookup.
       if (JSON.stringify(read()) !== JSON.stringify(owner)) throw new Error("Implementation ownership changed; retry launch.");
       fs.unlinkSync(file);
     }
     fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(file, JSON.stringify({ parent: event.sessionID, task, taskID: fields.id, call: callKey(event) }), { flag: "wx" });
+    fs.writeFileSync(file, JSON.stringify({ parent: event.sessionID, taskID, call: callKey(event) }), { flag: "wx" });
   }
   function after(event) {
     if (event.tool !== "subagent") return;

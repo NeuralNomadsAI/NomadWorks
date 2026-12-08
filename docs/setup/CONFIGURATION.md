@@ -65,16 +65,7 @@ managed settings still apply.
 
 ### When subagent calls wait
 
-NomadWorks uses the caller's session lineage in both team modes. A root session
-gets an immediate background receipt, whether it launches Workflow Runner or a
-specialist directly. A caller that already has a parent waits for its child's
-terminal native report. This covers grandchildren and deeper descendants;
-independent calls in one model response still run concurrently.
-
-No timing configuration is needed. This rule does not grant delegation
-permissions or increase the configured maximum depth. Calls involving agents
-outside NomadWorks keep native behavior. Stop Discussion still starts its BA
-summarizer in the background regardless of lineage.
+Delegation timing is automatic in both team modes; it does not grant permissions or increase the maximum depth. See the [delegation guidance supplied with the native tool](../../src/index.help.yaml).
 
 ### Override a model for one agent
 

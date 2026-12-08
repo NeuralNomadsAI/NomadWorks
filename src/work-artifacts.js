@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import YAML from "yaml";
 import { idKind, ids, kinds, validateWork } from "./work-schema.js";
+import { replaceCriteria } from "./work-verification.js";
 
 const directories = { scr: "scrs", task: "tasks", subtask: "subtasks" };
 function directory(root, kind, create = false) {
@@ -92,8 +93,8 @@ export function createWork(root, args) {
   }
   const id = prefix + String(highest + 1n).padStart(parent ? 2 : 3, "0");
   const item = {
-    schema_version: 1, id, kind, parent_id, title, status: kind === "scr" ? "proposed" : "todo",
-    assigned_to: null, objective: args.objective ?? "", scope: "", criteria: args.criteria ?? "",
+    schema_version: 2, id, kind, parent_id, title, status: kind === "scr" ? "proposed" : "todo",
+    assigned_to: null, objective: args.objective ?? "", scope: "", criteria: replaceCriteria([], args.criteria ?? []),
     technical_plan: "", execution_plan: "", notes: [], references: [], implementation_reports: [],
     verification: [], visual_reviews: [], decisions: [], history: []
   };
@@ -112,10 +113,10 @@ export function createWork(root, args) {
   } finally {
     fs.rmSync(tmp, { force: true });
   }
-  return summary(item);
+  return { ...summary(item), criteria: item.criteria };
 }
 
-export function updateWork(root, id, edit) {
+export function updateWork(root, id, edit, result = summary) {
   const file = itemPath(root, id);
   const lock = `${file}.lock`;
   const fd = fs.openSync(lock, "wx");
@@ -128,7 +129,7 @@ export function updateWork(root, id, edit) {
       fs.renameSync(lock, file);
       published = true;
     }
-    return summary(item);
+    return result(item);
   } finally {
     fs.closeSync(fd);
     // After rename another writer may already own the lock name.

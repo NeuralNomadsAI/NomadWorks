@@ -4,12 +4,12 @@ This document outlines the communication protocols for the project.
 
 ## Agent Communication
 - **PMA Orchestration:** PMA coordinates the program; the runner coordinates its assigned specialists. Subagents (Architect, Developer, QA, etc.) never self-initiate work; they execute delegated tasks under PMA direction.
-- **Background reports:** Return results to the session that delegated the work. Native children report each round. Independent runner specialist calls block the same model step until their native reports arrive. OpenCode delivers the runner’s ordinary reply to its parent; PMA decides task closure.
+- **Background reports:** Return findings to the delegating parent. PMA reviews the evidence and decides closure.
 - **Clarification:** Ask the delegating parent. The runner escalates product decisions to PMA.
-- **Assignments:** Give each native child a short task-specific `description`. NomadWorks supplies the role prefix if omitted. Pass the work ID and expected evidence in the prompt.
+- **Assignments:** Identify the work, the specialist's responsibility and the evidence expected at handoff.
 
 ## Task Lifecycle
-- Use `nomadworks_work_common_list` to find current-checkout items. Coordinate by ID; task transitions update the YAML status in place. Use the assignment tool for handoffs.
+- Coordinate by work ID and keep the owner current across handoffs.
 
 - **Parallelism:** One shared-worktree implementation task may be active at a time. Investigation and spec tasks may proceed in parallel when they avoid conflicting edits.
 

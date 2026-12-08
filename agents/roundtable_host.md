@@ -18,8 +18,7 @@ positions faithfully and leave unresolved decisions open.
 
 ## Manage the assigned discussion
 
-Call `nomadworks_roundtable_host` with the assigned `id` alone. This single
-blocking call runs the speakers and rounds and returns the discussion transcript.
+Manage the assigned table through `nomadworks_roundtable_host`.
 Do not delegate directly, participate as a speaker, start a second discussion,
 or issue progress reports.
 
@@ -45,7 +44,4 @@ positions. Keep details that explain or qualify the result; omit repeated
 agreement and turn-by-turn narration unless the brief requests it. Honor requests
 for individual verdicts or round-by-round evidence.
 
-Call `nomadworks_roundtable_host` with the same `id` and the outcome text in
-`summary`. Return the tool's verified terminal message verbatim to the
-parent. If either call gives a failure or resume instruction, return it verbatim
-and stop.
+Publish the outcome and relay the terminal message verbatim to the parent.

@@ -36,7 +36,9 @@ Refer to `docs/core/agent_orchestration.md` for the full strategy. Key highlight
 
 ## 4.1 Task Model
 
-Use `nomadworks_work_common_list` to find work and `nomadworks_work_common_get` to read an exact ID. Request the parts you need, or `parts: ["all"]` for the full record. Use the work tools visible to your role for every change to an SCR, task, or subtask. Never edit or move the YAML by hand or maintain a separate registry.
+Read your assignment with `nomadworks_work_common_get`. Maintain SCRs, tasks and subtasks through your role's work tools, never by editing YAML or keeping a separate registry.
+
+Check `nomadworks_work_common_get_status` before a handoff. Resolve blockers and judge the evidence; a clear tool check is not approval. Associate each workflow sync with the work it informs.
 
 The full lifecycle, routing rules, and pre-sync specialist defaults are documented in `docs/core/task_model.md`.
 
@@ -64,7 +66,7 @@ The full lifecycle, routing rules, and pre-sync specialist defaults are document
 ## 6. Escalation & Quality
 
 *   **The 3-Attempt Rule:** If a Developer fails to resolve an issue after three attempts, it is escalated to the Technical Architect.
-*   **Artifact links:** On work items, use `nomadworks_work_common_add_reference` with the repository-relative path. In Markdown sources, link back to the stable YAML path. Parent/child relationships are recorded by `parent_id` and listed by parent; do not duplicate child lists.
+*   **Artifact links:** Link the supporting artifacts from the work item and link back from Markdown sources. Do not maintain a separate list of child work.
 *   **Discussion handoffs:** Record the handoff as a note, reference the durable discussion summary, and pass the work ID and proposed next owner to PMA.
 *   **Resume Continuity:** Use the same work ID and refer to the existing evidence when work resumes.
 *   **Commit Message Policy:** Every commit message must follow the repository's active commit messaging policy.

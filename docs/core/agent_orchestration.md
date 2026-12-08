@@ -6,7 +6,7 @@ This project uses a Product Manager-led asynchronous collaboration model.
 The **Product Manager Agent (PMA)** owns final closure. Subagents (Architect, Developer, etc.) never self-initiate work. Their parent (PMA or Workflow Runner) supplies the work ID, instructions and evidence requirements.
 
 ### 2. Work records
-Use role-specific `nomadworks_work_*` tools by ID. `common_list` replaces the backlog and archive registries. Tasks, subtasks and SCRs stay at their permanent YAML paths throughout the lifecycle. The caller attaches roundtable summaries with `common_add_reference`; a roundtable can also stand alone.
+Use role-specific work tools and stable IDs. Keep proposals, delivery records and discussion summaries linked throughout the lifecycle.
 
 ### 2.1 Task Routing Model
 - The canonical task-routing definitions live in `docs/core/task_model.md`.
@@ -19,28 +19,27 @@ Use role-specific `nomadworks_work_*` tools by ID. `common_list` replaces the ba
 
 The workflow is divided into a **Negotiation Phase** (Human-involved) and a **Delegated Implementation Phase** (Agent-driven within PMA-owned workflows).
 
-For each sync below, the caller starts `nomadworks_roundtable`. Give the participants the question to resolve and the relevant SCR and task IDs and evidence paths: each specialist starts the table in a fresh session. Ask them to discuss their findings in their replies; the host summarizes the exchange.
+For each sync, convene a roundtable on the relevant work item. Give specialists the question to resolve and the evidence they need for an informed discussion.
 
 A work item's sync reference points to the published summary. If interrupted, resume the same table ID from the original caller. If the table cannot run or leaves a blocking question unresolved, record the blocker and who must resolve it before continuing. A launch receipt, a pass, or a round limit is not sign-off.
 
 #### Phase 1: Negotiation & Definition (Human-Centric)
 0.  **Requirement Discovery:** User (PO) discusses high-level goals with the PMA and Tech Lead.
-1.  **Pre-Spec-Change Sync:** Use the existing draft SCR, or have its author (PMA or BA) create it with `nomadworks_work_define_create` (`kind: scr`, `title`). PMA gives that ID to BA and Tech Lead and asks what behavior and acceptance criteria to propose. PMA links the summary to the SCR, updates the proposal and criteria, and identifies any decision for the PO.
+1.  **Pre-Spec-Change Sync:** PMA or BA prepares the draft SCR. PMA convenes BA and Tech Lead to agree on proposed behavior and acceptance criteria, then identifies open decisions for the PO.
 2.  **Review and approval:** Tech Lead contributes findings in the roundtable or with `nomadworks_work_common_add_note`. PMA or BA revises the proposal with `nomadworks_work_define_update_brief` and `nomadworks_work_define_set_criteria`, then uses `nomadworks_work_scr_transition` to request review. Only after the PO approves does PMA or BA transition the SCR to `approved`, citing the approval in the reason.
 3.  **The Truth Anchor:** Once approved, the SCR file serves as the definitive source of truth for the change.
 
 #### Phase 2: Delegated Implementation (Agent-Centric)
 4.  **Batch Initiation:** The PO identifies one or more **Approved SCRs** for implementation.
 5.  **Delegated Cycle (Sequential Execution):** The PMA processes tasks one-by-one. A task MUST be fully completed (including the closure commit) before the next task begins.
-    *   **Task Decomposition & Impact Mapping:** PMA and Technical Architect map the SCR's impact. The agent defining a piece of work (PMA, Architect, or BA) reuses its file if one exists. Otherwise that agent calls `nomadworks_work_define_create` with `kind: task`, `title`, and its SCR `parent_id`. When splitting an existing task into independently scoped slices, use `kind: subtask`, `title`, and `parent_id` set to the ID of the task being split instead. Define the work through the returned ID; list children by `parent_id`. A specialist assignment within an existing task stays a step in that task.
+    *   **Task Decomposition & Impact Mapping:** PMA and Technical Architect map the SCR's impact. Reuse existing work where possible. Create a subtask for an independently scoped slice; keep a specialist handoff within the same scope on the original task.
     *   **Sequential Loop:** Each task follows the [task stages](task_stages.md), from readiness through verification and acceptance.
     *   **Next Task:** Proceed to the next Micro-Task only after the previous one is `done`.
 
 ### 3.2 Reopen And Resume
 - If a task that was believed to be done later needs discrepancies fixed or minor same-scope changes, PMA should reopen the same ID instead of creating a brand new task.
 - The task keeps the same ID. PMA records the discrepancy in the transition reason.
-- When PMA resumes delegated task work, it should pass the existing child's `sessionID` to `subagent`.
-- If the task previously ran through `workflow_runner`, PMA should send follow-ups with native `subagent` using its runner session ID.
+- Continue with the original specialist or runner when resuming delegated work.
 - Create a new task only when the new work is truly follow-up scope rather than unfinished original scope.
 
 ### 3.1 Limited Parallelism (Shared Worktree)

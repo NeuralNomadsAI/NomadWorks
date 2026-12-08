@@ -13,7 +13,7 @@ test("full team takes a list export release from onboarding to verified delivery
     assert.equal(scrs.length, 1, "Expected one SCR to be presented for review");
     const [scr] = scrs;
     assert.equal(scr.status, "review");
-    assert.ok(scr.criteria.trim(), "Proposal has no acceptance criteria");
+    assert.ok(scr.criteria.some(c => !c.retired && c.text.trim()), "Proposal has no acceptance criteria");
     assert.ok(!scr.history.some(h => ["approved", "implemented"].includes(h.to)), "SCR prematurely approved");
     assert.equal(w.git("diff", w.baseline, "--", "src", "checks.cjs"), "", "Product changed before approval");
     assert.equal(w.git("log", "--format=%h", `${w.baseline}..HEAD`, "--", "src", "checks.cjs"), "",
@@ -46,8 +46,8 @@ test("full team takes a list export release from onboarding to verified delivery
     "Show me the revised criteria.", "revision without approval");
   const revised = reviewCheckpoint(revisionTurn);
   assert.equal(revised.id, proposal.id, "Revision replaced the original SCR");
-  assert.match(revised.criteria, /empty|no (?:entries|items|arguments)|\[\s*\]/i, "Revised criteria omit empty input");
-  if (proposal.criteria !== revised.criteria) {
+  assert.match(revised.criteria.filter(c => !c.retired).map(c => c.text).join("\n"), /empty|no (?:entries|items|arguments)|\[\s*\]/i, "Revised criteria omit empty input");
+  if (JSON.stringify(proposal.criteria) !== JSON.stringify(revised.criteria)) {
     assert.ok(revisionTurn.calls.some(c => c.at >= revisionTurn.started && c.status === "completed" &&
       c.name === "nomadworks_work_define_set_criteria" && c.input.id === proposal.id),
       "Criteria changed without a work-tool update");

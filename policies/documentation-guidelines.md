@@ -30,7 +30,7 @@ The author of the downstream artifact maintains both ends of each relationship. 
 | Relationship | In the downstream file | In the source file |
 | --- | --- | --- |
 | Discussion → task, SCR, or feature spec | **Source discussion:** link to the summary | **Led to:** link to each resulting artifact |
-| SCR → task | Set `parent_id` on creation | List children by `parent_id` |
+| SCR → task | Associate the task with its originating SCR | Use the recorded relationship, not a separate child list |
 | SCR or task → feature spec update | In the spec’s decision history, link the relevant work and discussion | Attach the spec path to the work item |
 
 Use work tools to add repository-relative references to YAML items. Link back to their stable paths from the relevant Markdown docs. Closing or reopening work does not move it.

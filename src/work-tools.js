@@ -1,6 +1,9 @@
 import path from "node:path";
-import { array, choice, idField, kinds, object, routing, scrStates, taskStates, text, validator, verdict, visualVerdict, workFields } from "./work-schema.js";
+import { array, choice, criterionID, findingID, idField, kinds, object, routing, scrStates, taskStates, text, validator, verdict, visualVerdict, workFields } from "./work-schema.js";
 import { createWork, listWork, readWork, summary, updateWork } from "./work-artifacts.js";
+import { addVerification, coverage, replaceCriteria } from "./work-verification.js";
+import { isTablePath, nextStage, syncStage, workStatus } from "./work-status.js";
+import { describeTools, readHelp } from "./tool-help.js";
 
 const prefix = "nomadworks_work_";
 const roles = {
@@ -30,7 +33,7 @@ const nextTask = {
 };
 const nextScr = { proposed: ["review"], review: ["proposed", "approved"], approved: ["review", "implemented"], implemented: [] };
 
-function transition(item, { to, reason }, stamp) {
+function transition(item, { to, reason }, stamp, ctx) {
   const from = item.status;
   if (from === to) return false;
   const isScr = item.kind === "scr";
@@ -44,6 +47,11 @@ function transition(item, { to, reason }, stamp) {
   else if (terminal.includes(from)) allowed = nextTask[from];
   else allowed = [...nextTask[from], "blocked", "abandoned"];
   if (!allowed.includes(to)) throw new Error(`Cannot transition ${item.id} from ${from} to ${to}. Allowed: ${allowed.join(", ") || "none"}.`);
+  if (isScr && to === "approved" && !reason) throw new Error("Approval requires a reason citing the Product Owner's approval.");
+  if (!isScr && from !== "blocked" && to === nextStage(item)) {
+    const { blockers } = workStatus(item, ctx);
+    if (blockers.length) throw new Error(blockers.map(b => `${b.owner}: ${b.action}`).join("\n"));
+  }
   item.status = to;
   if (!isScr) {
     item.blocked_from = to === "blocked" ? from : null;
@@ -54,61 +62,67 @@ function transition(item, { to, reason }, stamp) {
 
 function buildWorkTools() {
   const tools = {};
-  function register(suffix, description, properties, required, execute) {
+  function register(suffix, properties, required, execute) {
     const name = prefix + suffix;
     const input = object(properties, required);
     const valid = validator.compile(input);
-    tools[name] = { description, input, execute(args, context) {
+    tools[name] = { input, execute(args, context) {
       if (!canUseWorkTool(context.agent, name)) throw new Error(`No access to ${name} for ${context.agent}.`);
       if (!valid(args)) throw new Error(validator.errorsText(valid.errors));
       return JSON.stringify(execute(args, context));
     } };
   }
-  function mutation(suffix, description, properties, required, edit) {
-    register(suffix, description, { id: idField, ...properties }, ["id", ...required], ({ id, ...args }, ctx) =>
-      updateWork(ctx.worktree, id, item => edit(item, args, { author: ctx.agent, at: new Date().toISOString() })));
+  function mutation(suffix, properties, required, edit, result) {
+    register(suffix, { id: idField, ...properties }, ["id", ...required], ({ id, ...args }, ctx) =>
+      updateWork(ctx.worktree, id, item => edit(item, args, { author: ctx.agent, at: new Date().toISOString() }, ctx), result));
   }
-  function append(suffix, description, field, properties, required) {
-    mutation(suffix, description, properties, required, (item, args, stamp) => { item[field].push({ ...stamp, ...args }); });
+  function append(suffix, field, properties, required) {
+    mutation(suffix, properties, required, (item, args, stamp) => { item[field].push({ ...stamp, ...args }); });
   }
   function patch(item, args) {
     if (!Object.keys(args).length) throw new Error("Supply at least one field to update.");
     Object.assign(item, args);
   }
-  register("common_list", "List current-checkout work by filter. Pass next_cursor as cursor with the same filters.", {
+  register("common_list", {
     kind: choice(...kinds), status: choice(...taskStates, ...scrStates), parent_id: idField, assigned_to: text,
     ...routing, query: text, limit: { type: "integer", minimum: 1, maximum: 100 }, cursor: idField
   }, [], (args, ctx) => listWork(ctx.worktree, args));
-  register("common_get", "Read a work item by ID. Defaults to its summary; request named parts or 'all'.", {
-    id: idField, parts: { ...array(choice(...Object.keys(workFields), "all")), minItems: 1, uniqueItems: true }
+  register("common_get", {
+    id: idField, parts: { ...array(choice(...Object.keys(workFields), "coverage", "all")), minItems: 1, uniqueItems: true }
   }, ["id"], ({ id, parts }, ctx) => {
     const item = readWork(ctx.worktree, id);
     if (!parts) return summary(item);
     if (parts.includes("all")) return item;
-    return { id, ...Object.fromEntries(parts.map(key => [key, item[key] ?? null])) };
+    return { id, ...Object.fromEntries(parts.map(key => [key, key === "coverage" ? coverage(item) : item[key] ?? null])) };
   });
-  register("define_create", "Create YAML work. SCR: PMA/BA. Task: supply routing, optionally parent_id=SCR. Subtask: parent_id=task and slice; inherits track and complexity.", {
-    kind: choice(...kinds), title: text, parent_id: idField, ...routing, objective: text, criteria: text
+  register("common_get_status", { id: idField }, ["id"],
+    ({ id }, ctx) => workStatus(readWork(ctx.worktree, id), ctx));
+  register("define_create", {
+    kind: choice(...kinds), title: text, parent_id: idField, ...routing, objective: text, criteria: array(object({ text }))
   }, ["kind", "title"], (args, ctx) => {
     if (args.kind === "scr" && ctx.agent === "technical_architect") throw new Error("Only PMA or BA creates SCRs.");
     return createWork(ctx.worktree, args);
   });
-  mutation("define_update_brief", "Update only the supplied definition fields.", { title: text, objective: text, scope: text }, [], patch);
-  mutation("define_update_routing", "Update only supplied task/subtask routing fields.", routing, [], (item, args) => {
+  mutation("define_update_brief", { title: text, objective: text, scope: text }, [], patch);
+  mutation("define_update_routing", routing, [], (item, args) => {
     if (item.kind === "scr") throw new Error("Routing applies to tasks and subtasks.");
     patch(item, args);
   });
-  for (const [suffix, field] of [["define_set_criteria", "criteria"], ["design_set_technical_plan", "technical_plan"],
+  mutation("define_set_criteria",
+    { criteria: array(object({ id: criterionID, text }, ["text"])) }, ["criteria"],
+    (item, { criteria }) => { item.criteria = replaceCriteria(item.criteria, criteria); },
+    item => ({ ...summary(item), criteria: item.criteria }));
+  for (const [suffix, field] of [["design_set_technical_plan", "technical_plan"],
     ["coordinate_set_execution_plan", "execution_plan"]]) {
-    mutation(suffix, `Replace ${field} with Markdown text.`, { text }, ["text"], (item, args) => { item[field] = args.text; });
+    mutation(suffix, { text }, ["text"], (item, args) => { item[field] = args.text; });
   }
-  mutation("coordinate_assign", "Assign work; optionally append the reason as a handoff note.", { assigned_to: text, reason: text },
+  mutation("coordinate_assign", { assigned_to: text, reason: text },
     ["assigned_to"], (item, args, stamp) => {
       item.assigned_to = args.assigned_to;
       if (args.reason) item.notes.push({ ...stamp, text: args.reason });
     });
-  append("common_add_note", "Append an attributed note.", "notes", { text }, ["text"]);
-  mutation("common_add_reference", "Link a reference once, including a roundtable summary. Supply a repository-relative path.", {
+  append("common_add_note", "notes", { text }, ["text"]);
+  mutation("common_add_reference", {
     path: text, label: text
   }, ["path"], (item, args, stamp) => {
     const reference = path.posix.normalize(args.path.replaceAll("\\", "/"));
@@ -116,22 +130,24 @@ function buildWorkTools() {
       throw new Error("Supply a path relative to the repository root.");
     }
     if (item.references.some(ref => ref.path === reference)) return false;
-    item.references.push({ ...stamp, ...args, path: reference });
+    const stage = isTablePath(reference) && syncStage(item);
+    item.references.push({ ...stamp, ...args, path: reference, ...(stage && { sync_stage: stage }) });
   });
-  append("implement_add_report", "Append implementation results and optional evidence.", "implementation_reports",
+  append("implement_add_report", "implementation_reports",
     { summary: text, evidence: text }, ["summary"]);
-  append("verify_add_result", "Append an independent finding or retest.", "verification",
-    { finding: text, verdict, evidence: text }, ["finding", "verdict"]);
-  append("visual_add_review", "Append a visual finding based on visual evidence.", "visual_reviews",
+  mutation("verify_add_result",
+    { finding: text, verdict, evidence: text, ac_ids: { ...array(criterionID), uniqueItems: true }, retest_of: findingID },
+    ["finding", "verdict"], addVerification, item => ({ ...summary(item), finding_id: item.verification.at(-1).id }));
+  append("visual_add_review", "visual_reviews",
     { finding: text, verdict: visualVerdict, evidence: text }, ["finding", "verdict"]);
-  append("decision_record", "Record a decision and who actually made it.", "decisions",
+  append("decision_record", "decisions",
     { decision: text, reason: text, decided_by: text }, ["decision", "reason", "decided_by"]);
-  mutation("coordinate_transition_task", "Transition a task/subtask from its current state. Only PMA may accept, abandon or reopen.",
-    { to: choice(...taskStates), reason: text }, ["to"], (item, args, stamp) => {
+  mutation("coordinate_transition_task",
+    { to: choice(...taskStates), reason: text }, ["to"], (item, args, stamp, ctx) => {
       if (item.kind === "scr") throw new Error("Use the SCR transition tool.");
-      return transition(item, args, stamp);
+      return transition(item, args, stamp, ctx);
     });
-  mutation("scr_transition", "Transition an SCR. Record the source of PO approval in reason. Runner may only mark delivery implemented.",
+  mutation("scr_transition",
     { to: choice(...scrStates), reason: text }, ["to"], (item, args, stamp) => {
       if (item.kind !== "scr") throw new Error("Expected an SCR.");
       if (stamp.author === "workflow_runner" && args.to !== "implemented") throw new Error("Runner may only mark an SCR implemented.");
@@ -140,4 +156,4 @@ function buildWorkTools() {
   return tools;
 }
 
-export const workTools = buildWorkTools();
+export const workTools = describeTools(buildWorkTools(), readHelp(new URL("../src/work-tools.help.yaml", import.meta.url)));

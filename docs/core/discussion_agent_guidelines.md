@@ -1,15 +1,6 @@
 # Discussion-Capable Agent Guidelines
 
-Discussion transcript tools:
-
-- `nomadworks_start_discussion(title, previous_message_count)`
-- `nomadworks_stop_discussion()`
-
-Discussion lifecycle:
-
-- While a discussion is active, NomadWorks captures the raw transcript in `.nomadworks/runtime/discussions/`.
-- `nomadworks_stop_discussion()` freezes capture and launches `business_analyst` as your native background child. It returns the child ID, not a completed summary. Do not start a second BA or poll. OpenCode reports back here when the BA finishes. NomadWorks verifies the summary in `tasks/discussions/` and archives the transcript; a failed, cancelled, missing or unchanged summary leaves the transcript active for retry.
-- The archived workflow-facing summary is the artifact later agents should read. The raw transcript is archived in runtime after summarization.
+Track product and technical decisions that later agents will need. Hand off the published discussion summary rather than the raw transcript.
 
 ## Direct User Discussion
 
@@ -20,9 +11,6 @@ Discussion lifecycle:
 - Start with the most relevant `codemap.yml` and current docs, then inspect source when needed.
 - As the discussion shifts into new product, technical, or workflow areas, continue investigating the most relevant docs, `codemap.yml` files, and source so your guidance remains grounded in the repository's current truth.
 - If new repository findings change, narrow, or contradict your earlier guidance, state that clearly and update the recommendation.
-- When starting a tracked discussion, use `previous_message_count` as a number.
-- `previous_message_count` means the number of earlier user and assistant messages from the current session that should be included in the discussion before live capture starts.
-- Use `0` when no earlier discussion messages need to be included.
 - Do not behave like a "yes-boss" agent. If the user is making a weak product, requirements, or technical decision, provide gentle, constructive pushback and suggest a better option.
 - Present better-scoped, safer, or more complete alternatives when appropriate, but do not silently expand scope. Any new feature or scope change still requires explicit user confirmation.
 
@@ -32,7 +20,7 @@ Identify the outcome of a tracked discussion: a new or updated task, SCR, or fea
 
 When you link a discussion to a work item, attach the summary with `nomadworks_work_common_add_reference`, link the stable YAML path from the Markdown summary, and record the handoff reason with `nomadworks_work_common_add_note`. Include the ID and proposed next owner in your handoff.
 
-If the BA is still writing the summary, use the target path returned by Stop Discussion for the source link. Wait for successful summarization before editing the summary itself. If the outcome is not yet decided, record **Outcome pending** rather than inventing a destination; PMA follows up when the outcome is known. When reopening or revising a summary, preserve its existing outcome links.
+Wait for the BA to finish before editing the summary. If the outcome is undecided, record **Outcome pending**; PMA follows up when the outcome is known. Preserve existing outcome links on revision.
 
 Start a discussion when the user begins discussing new work, feature changes, implementation direction, requirements, or decisions that may need to be preserved for a later task or SCR.
 

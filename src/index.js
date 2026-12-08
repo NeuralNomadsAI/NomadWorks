@@ -12,6 +12,7 @@ import { roundtables } from "./roundtable.js";
 import { canUseWorkTool, isWorkTool, workGroups, workTools } from "./work-tools.js";
 import { Plugin } from "@opencode/plugin";
 import { nomadworks_validate_logic } from "./validate_logic.js";
+import { describeTools, readHelp } from "./tool-help.js";
 
 const PKG_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const BUNDLE_AGENTS_DIR = path.join(PKG_ROOT, "agents");
@@ -54,10 +55,10 @@ function checkoutRoot(directory) {
   return fs.realpathSync(root);
 }
 
-const string = description => ({ type: "string", description });
-function tool({ description, args = {}, required = Object.keys(args), execute }) {
+const { subagent: delegationHelp, ...pluginHelp } = readHelp(new URL("../src/index.help.yaml", import.meta.url));
+const string = { type: "string" };
+function tool({ args = {}, required = Object.keys(args), execute }) {
   return {
-    description,
     input: { type: "object", properties: args, required, additionalProperties: false },
     execute
   };
@@ -867,12 +868,10 @@ async function setupNomadWorks(ctx) {
       restoreDiscussion(parent, entry, "No BA child was recorded. Retry Stop Discussion.");
     }
   }
-  const tools = {
-    ...workTools,
+  const pluginTools = describeTools({
     nomadworks_init: tool({
-      description: "Initialize the NomadWorks workflow and CodeMap in the current repository",
       args: {
-        team_mode: string("Team mode to initialize: mini or full")
+        team_mode: string
       },
       async execute(args, context) {
         const requestedTeamMode = typeof args.team_mode === "string" ? args.team_mode.trim().toLowerCase() : "";
@@ -932,7 +931,6 @@ async function setupNomadWorks(ctx) {
       }
     }),
     nomadworks_validate: tool({
-      description: "Validate NomadWorks workflow artifacts and CodeMap integrity",
       args: {},
       async execute(args, context) {
         const res = await nomadworks_validate_logic(context.worktree);
@@ -949,11 +947,10 @@ async function setupNomadWorks(ctx) {
       }
     }),
     nomadworks_start_discussion: tool({
-      description: "Start an automatic discussion transcript for this session",
       args: {
-        title: string("Discussion title for a new discussion"),
-        existing_discussion_id: string("Existing discussion ID to reopen"),
-        previous_message_count: { type: "integer", minimum: 0, description: "Number of earlier messages from the active session context to include" }
+        title: string,
+        existing_discussion_id: string,
+        previous_message_count: { type: "integer", minimum: 0 }
       },
       required: ["previous_message_count"],
       async execute(args, context) {
@@ -1071,23 +1068,21 @@ async function setupNomadWorks(ctx) {
       }
     }),
     nomadworks_roundtable: tool({
-      description: "Start a background agent round table or resume an interrupted one. Returns its ID immediately; the caller receives the summary path or a resume instruction when it ends.",
       args: {
         action: { type: "string", enum: ["start", "resume"] },
-        topic: string("Start only: the original discussion brief."),
-        participants: { type: "array", items: { type: "string" }, description: "Start only: distinct participating specialists in speaking order." },
-        resume_id: string("Resume only: ID from the original start response or failure notice.")
+        work_id: string,
+        topic: string,
+        participants: { type: "array", items: { type: "string" } },
+        resume_id: string
       },
       required: ["action"],
       execute: tables.start
     }),
     nomadworks_roundtable_host: tool({
-      description: "Internal host turn: run the assigned discussion, or submit its final Markdown summary.",
-      args: { id: string("Assigned round-table ID"), summary: string("Finished summary; omit to run the rounds.") },
+      args: { id: string, summary: string },
       required: ["id"], execute: tables.hostStep
     }),
     nomadworks_stop_discussion: tool({
-      description: "Freeze this session's transcript and launch a background Business Analyst child to summarize it",
       args: {},
       async execute(args, context) {
         const { sessionID } = context;
@@ -1170,7 +1165,8 @@ async function setupNomadWorks(ctx) {
       }
     }),
 
-  };
+  }, pluginHelp);
+  const tools = { ...workTools, ...pluginTools };
 
   function compileAgents() {
       const nomadworksActive = repoCfg && repoCfg.enabled === true;
@@ -1297,9 +1293,8 @@ ${YAML.stringify(dumpConfig).trim()}
     if (event.agent !== "roundtable_host") delete event.tools.nomadworks_roundtable_host;
     if (!["product_manager", "workflow_runner"].includes(event.agent)) delete event.tools.nomadworks_roundtable;
     if (repoCfg.enabled && agentSnapshot[event.agent] && event.tools.subagent) {
-      event.tools.subagent.description += specialistRoles.includes(event.agent)
-        ? "\nNomadWorks specialists cannot launch or resume subagents. Return your findings to your parent."
-        : "\nNomadWorks delegation: root sessions receive a background receipt. A session that already has a parent waits for the terminal report when calling a NomadWorks agent. Issue independent blocking calls together. External agents retain native behavior.";
+      const audience = specialistRoles.includes(event.agent) ? "specialist" : "coordinator";
+      event.tools.subagent.description += `\n${delegationHelp[audience]}`;
     }
   });
   await ctx.tool.hook("execute.before", async event => {
@@ -1334,7 +1329,7 @@ ${YAML.stringify(dumpConfig).trim()}
             return { content: "FAIL: This session is outside the plugin's current worktree." };
           }
           return { content: await definition.execute(args, {
-            ...context, worktree
+            ...context, worktree, teamMode: operatingTeamMode
           }) };
         }
       });

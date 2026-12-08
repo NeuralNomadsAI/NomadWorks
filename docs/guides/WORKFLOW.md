@@ -55,7 +55,7 @@ See also:
 
 ## YAML work lifecycle
 
-Use the [work tools](TOOLS.md#yaml-work-tools) for all reads and writes. SCRs, tasks and subtasks have permanent IDs. Scope, criteria and plans are prose; notes, verification, decisions, references, and transition history are separate parts. Use `list` for the current backlog or work under a parent. A tracked user discussion and a roundtable remain separate Markdown artifacts: the caller attaches their paths with `common_add_reference`.
+Use the [work tools](TOOLS.md#yaml-work-tools) throughout the lifecycle. SCRs, tasks and subtasks have permanent IDs; acceptance criteria have stable item-local IDs and revisions. Associate each sync with its work item and review current coverage and outstanding findings before handoff.
 
 - **SCR:** `proposed → review → approved → implemented`. Review may return to proposed; an approved proposal can return to review. PO approval is a human decision; include its source in the transition reason.
 - **Task or subtask:** `todo → pre_task_sync → ready → in_progress → in_verification → post_task_sync → awaiting_acceptance → done`. Enter each sync when its table starts. Link every completed table to the item it informed; a roundtable need not have a work item at all.

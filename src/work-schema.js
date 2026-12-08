@@ -35,21 +35,26 @@ const nullable = schema => ({ anyOf: [schema, { type: "null" }] });
 const prose = { type: "string" };
 const entry = (properties, required) => array(object({ author: text, at: text, ...properties },
   ["author", "at", ...(required ?? Object.keys(properties))]));
+export const criterionID = pattern("AC-[1-9]\\d*");
+export const findingID = pattern("F-[1-9]\\d*");
+const revision = { type: "integer", minimum: 1 };
+const criterionVersion = { id: criterionID, revision };
 export const workFields = {
-  schema_version: { const: 1 }, id: idField, kind: choice(...kinds), parent_id: nullable(idField),
+  schema_version: { const: 2 }, id: idField, kind: choice(...kinds), parent_id: nullable(idField),
   title: text, status: choice(...taskStates, ...scrStates), assigned_to: nullable(text),
   ...routing, pma_disposition: nullable(choice("accepted", "abandoned")), blocked_from: nullable(choice(...taskStates)),
-  objective: prose, scope: prose, criteria: prose, technical_plan: prose, execution_plan: prose,
-  notes: entry({ text }), references: entry({ path: text, label: text }, ["path"]),
+  objective: prose, scope: prose, criteria: array(object({ ...criterionVersion, text, retired: { type: "boolean" } })), technical_plan: prose, execution_plan: prose,
+  notes: entry({ text }), references: entry({ path: text, label: text, sync_stage: choice("pre_spec_sync", "pre_task_sync", "post_task_sync") }, ["path"]),
   implementation_reports: entry({ summary: text, evidence: text }, ["summary"]),
-  verification: entry({ finding: text, verdict, evidence: text }, ["finding", "verdict"]),
+  verification: entry({ id: findingID, finding: text, verdict, evidence: text, criteria: array(object(criterionVersion)), retest_of: findingID },
+    ["id", "finding", "verdict", "criteria"]),
   visual_reviews: entry({ finding: text, verdict: visualVerdict, evidence: text }, ["finding", "verdict"]),
   decisions: entry({ decision: text, reason: text, decided_by: text }),
   history: entry({ from: text, to: text, reason: text }, ["from", "to"])
 };
 const taskOnly = [...Object.keys(routing), "pma_disposition", "blocked_from"];
 export const workSchema = {
-  $schema: "http://json-schema.org/draft-07/schema#", title: "NomadWorks work item v1",
+  $schema: "http://json-schema.org/draft-07/schema#", title: "NomadWorks work item v2",
   ...object(workFields, Object.keys(workFields).filter(key => !taskOnly.includes(key))),
   allOf: kinds.map(kind => ({
     if: { properties: { kind: { const: kind } } },
@@ -69,6 +74,25 @@ export function validateWork(item, id) {
   if (item.id !== id || item.kind !== idKind(id)) throw new Error(`${id}: stored ID or kind does not match its path.`);
   const parent = item.kind === "subtask" ? id.split(".")[0] : id.match(/^(SCR-.+)-T\d+$/)?.[1] ?? null;
   if (item.parent_id !== parent) throw new Error(`${id}: parent_id must be ${parent}.`);
+  const criteria = new Map(item.criteria.map(c => [c.id, c.revision]));
+  if (criteria.size !== item.criteria.length) throw new Error(`${id}: duplicate criterion ID.`);
+  const findings = new Map();
+  const retested = new Set();
+  for (const f of item.verification) {
+    if (f.id !== `F-${findings.size + 1}`) throw new Error(`${id}: invalid finding sequence at ${f.id}.`);
+    const cited = new Set();
+    for (const c of f.criteria) {
+      if (!criteria.has(c.id) || c.revision > criteria.get(c.id) || cited.has(c.id)) {
+        throw new Error(`${id}: invalid criterion citation on ${f.id}.`);
+      }
+      cited.add(c.id);
+    }
+    if (f.retest_of && (findings.get(f.retest_of)?.author !== f.author || retested.has(f.retest_of))) {
+      throw new Error(`${id}: invalid retest on ${f.id}.`);
+    }
+    if (f.retest_of) retested.add(f.retest_of);
+    findings.set(f.id, f);
+  }
   if (item.kind !== "scr") {
     const disposition = { done: "accepted", abandoned: "abandoned" }[item.status] ?? null;
     if (item.pma_disposition !== disposition) throw new Error(`${id}: inconsistent PMA disposition.`);

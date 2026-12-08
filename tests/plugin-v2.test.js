@@ -1,6 +1,9 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { execFileSync } from "node:child_process";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import YAML from "yaml";
 import { afterEach, expect, jest, test } from "@jest/globals";
 import plugin from "../src/index.js";
 
@@ -11,7 +14,7 @@ const assistant = (id, text) => ({
   content: [{ type: "reasoning", text: "private reasoning" }, { type: "text", text }]
 });
 
-async function fixture(teamMode, config = "") {
+async function fixture(teamMode, config = "", installedPlugin = plugin) {
   const directory = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "nomadworks-v2-")));
   const location = { directory };
   if (teamMode) {
@@ -96,7 +99,7 @@ async function fixture(teamMode, config = "") {
       }
     }
   };
-  const cleanup = await plugin.setup(ctx);
+  const cleanup = await installedPlugin.setup(ctx);
   fixtures.push({ directory, cleanup });
   return {
     directory, ctx, sessions, messages, hooks,
@@ -163,12 +166,62 @@ test("bundled specialist prompts only name work tools available to that role", a
   }
 });
 
+test("npm package registers the canonical help for every tool and every input property", async () => {
+  const root = fileURLToPath(new URL("../", import.meta.url));
+  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "nomadworks-packed-help-"));
+  try {
+    // Exercise the real prepack/build and npm files allowlist without touching
+    // the developer's dist/ (which may be in use by an OpenCode session).
+    const checkout = path.join(scratch, "checkout");
+    for (const name of ["package.json", "scripts", "src", "agents", "Agents_Common.md", "docs", "policies", "templates"]) {
+      fs.cpSync(path.join(root, name), path.join(checkout, name), { recursive: true });
+    }
+    fs.symlinkSync(path.join(root, "node_modules"), path.join(scratch, "node_modules"), "dir");
+    execFileSync("npm", ["pack", "--offline", "--silent", "--pack-destination", scratch], { cwd: checkout });
+    const archive = fs.readdirSync(scratch).find(name => name.endsWith(".tgz"));
+    execFileSync("tar", ["-xzf", archive], { cwd: scratch });
+    const installed = path.join(scratch, "package");
+    const manifest = JSON.parse(fs.readFileSync(path.join(installed, "package.json"), "utf8"));
+    const { default: packed } = await import(pathToFileURL(path.join(installed, manifest.exports["."])).href);
+    const f = await fixture("full", "", packed);
+    const help = {};
+    for (const file of ["index.help.yaml", "work-tools.help.yaml"]) {
+      const canonical = fs.readFileSync(path.join(root, "src", file), "utf8");
+      expect(fs.readFileSync(path.join(installed, "src", file), "utf8")).toBe(canonical);
+      Object.assign(help, YAML.parse(canonical));
+    }
+    expect([...f.tools.keys()].sort()).toEqual(Object.keys(help).sort());
+    function parameterHelp(schema, prefix = "") {
+      const parameters = {};
+      for (const [key, property] of Object.entries(schema.properties)) {
+        parameters[prefix + key] = property.description;
+        if (property.items?.properties) Object.assign(parameters, parameterHelp(property.items, `${prefix}${key}[].`));
+      }
+      return parameters;
+    }
+    for (const [name, tool] of f.tools) {
+      if (name === "subagent") continue;
+      expect(tool.description).toBe(help[name].description);
+      expect(parameterHelp(tool.input)).toEqual(help[name].parameters ?? {});
+    }
+    for (const [agent, audience] of [["product_manager", "coordinator"], ["qa_engineer", "specialist"]]) {
+      const event = { agent, tools: Object.fromEntries(f.tools) };
+      event.tools.subagent = { description: "Native delegation." };
+      f.hooks["session.context"](event);
+      expect(event.tools.subagent.description).toBe(`Native delegation.\n${help.subagent[audience]}`);
+      expect(event.tools.nomadworks_work_common_get_status.description).toBe(help.nomadworks_work_common_get_status.description);
+    }
+  } finally {
+    fs.rmSync(scratch, { recursive: true, force: true });
+  }
+});
+
 test("group prefixes filter the model catalog and are enforced at execution", async () => {
   const f = await fixture("full");
   const prefix = "nomadworks_work_";
   const tools = Object.fromEntries([...f.tools.keys()].map(name => [name, {}]));
   const groups = {
-    common: ["list", "get", "add_note", "add_reference"],
+    common: ["list", "get", "get_status", "add_note", "add_reference"],
     define: ["create", "update_brief", "set_criteria", "update_routing"],
     coordinate: ["assign", "set_execution_plan", "transition_task"],
     design: ["set_technical_plan"], implement: ["add_report"], verify: ["add_result"],

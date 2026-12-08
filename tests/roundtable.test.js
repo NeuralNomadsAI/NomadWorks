@@ -4,6 +4,8 @@ import os from "node:os";
 import { afterEach, expect, jest, test } from "@jest/globals";
 import YAML from "yaml";
 import { isPass, nextTurn, roundtables } from "../src/roundtable.js";
+import { createWork, readWork } from "../src/work-artifacts.js";
+import { workTools } from "../src/work-tools.js";
 
 const marker = "nomadworks_roundtable_nothing_further_to_add";
 const participants = ["tech_lead", "qa_engineer"];
@@ -136,4 +138,41 @@ test("Workflow Runner can start and resume its own round table", async () => {
   const resume = { action: "resume", resume_id: id };
   await expect(table.start(resume, call)).rejects.toThrow(/original caller/);
   await expect(table.start(resume, runner)).resolves.toBe(id);
+});
+
+test("bound tables validate the exact work before launch and resume a failed link without replay or duplication", async () => {
+  const f = fixture();
+  const table = f.load();
+  const task = createWork(f.dir, { kind: "task", title: "Export", complexity: "tiny", track: "implementation", slice: "logic" });
+  for (const work_id of ["TASK-900", "../TASK-001"]) {
+    await expect(table.start({ ...start, work_id }, call)).rejects.toThrow();
+  }
+  expect(f.launch).not.toHaveBeenCalled();
+  const id = await table.start({ ...start, work_id: task.id }, call);
+  expect(f.read(id)).toMatchObject({ work_id: task.id, sync_stage: "pre_task_sync" });
+  expect(readWork(f.dir, task.id).references).toEqual([]);
+  await expect(table.start({ action: "resume", resume_id: id, work_id: task.id }, call)).rejects.toThrow(/only resume_id/);
+  workTools.nomadworks_work_coordinate_transition_task.execute({ id: task.id, to: "pre_task_sync" }, { agent: "product_manager", worktree: f.dir });
+  await table.hostStep({ id }, hostCall);
+  const lock = path.join(f.dir, `${task.path}.lock`);
+  fs.writeFileSync(lock, "");
+  expect(await table.hostStep({ id, summary: "Agreed" }, hostCall)).toContain("resume_id");
+  expect(f.read(id).phase).toBe("summary");
+  const target = path.join(f.dir, f.read(id).summaryPath);
+  const original = fs.readFileSync(target, "utf8");
+  fs.unlinkSync(lock);
+  fs.writeFileSync(target, "Independent edit");
+  expect(await f.load().hostStep({ id }, hostCall)).toContain("resume_id");
+  expect(readWork(f.dir, task.id).references).toEqual([]);
+  fs.writeFileSync(target, original);
+  await f.load().start({ action: "resume", resume_id: id }, call);
+  const calls = f.launch.mock.calls.length;
+  expect(await f.load().hostStep({ id }, hostCall)).toContain("completed");
+  const state = f.read(id);
+  fs.writeFileSync(path.join(f.dir, `.nomadworks/runtime/roundtables/${id}.yaml`), YAML.stringify({ ...state, phase: "summary" }));
+  expect(await f.load().hostStep({ id }, hostCall)).toContain("completed");
+  expect(f.launch).toHaveBeenCalledTimes(calls);
+  expect(readWork(f.dir, task.id).references).toEqual([expect.objectContaining({
+    path: state.summaryPath, sync_stage: "pre_task_sync", author: "product_manager"
+  })]);
 });

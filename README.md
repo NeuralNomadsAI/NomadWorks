@@ -112,12 +112,7 @@ NomadWorks provides these plugin tools:
 - `nomadworks_stop_discussion`
 - `nomadworks_roundtable` (standalone, asynchronous specialist discussion)
 
-For arguments, behavior, and team-mode availability, see [Plugin Tools](docs/guides/TOOLS.md).
-
-NomadWorks `subagent` calls from a root session run in the background. Calls
-from a session that already has a parent wait for the child's report. PMA stays
-available while Workflow Runner can review parallel specialist results together.
-See [delegation timing](docs/setup/CONFIGURATION.md#when-subagent-calls-wait).
+See [Plugin Tools](docs/guides/TOOLS.md) for the calling instructions supplied to agents and an example delivery workflow.
 
 ## Task Model
 

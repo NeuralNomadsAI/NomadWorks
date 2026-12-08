@@ -3,6 +3,8 @@ import path from "node:path";
 import { createHash, randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import YAML from "yaml";
+import { readWork, updateWork } from "./work-artifacts.js";
+import { syncStage } from "./work-status.js";
 
 const host = "roundtable_host";
 // Checkpoints created before round limits were recorded used five rounds.
@@ -104,7 +106,7 @@ export function roundtables(ctx, worktree, barrier, catalog) {
     return tool;
   };
 
-  function create(topic, participants, caller) {
+  function create(topic, participants, caller, work) {
     fs.mkdirSync(dir, { recursive: true });
     const published = path.join(worktree, "tasks/discussions/roundtables");
     const files = [...fs.readdirSync(dir), ...(fs.existsSync(published) ? fs.readdirSync(published) : [])];
@@ -115,7 +117,7 @@ export function roundtables(ctx, worktree, barrier, catalog) {
     for (;;) {
       const id = `ROUNDTABLE-${String(++highest).padStart(3, "0")}`;
       const record = { id, topic, participants, caller, roundLimit: 6, phase: "discussion", host: null,
-        sessions: {}, turns: [], summaryPath: summaryPath(id) };
+        sessions: {}, turns: [], summaryPath: summaryPath(id), ...work };
       try {
         fs.writeFileSync(file(id), YAML.stringify(record), { flag: "wx" });
         return record;
@@ -146,8 +148,11 @@ export function roundtables(ctx, worktree, barrier, catalog) {
     if (input.action === "start") {
       if (input.resume_id !== undefined || !input.topic?.trim()) throw new Error("Start requires a topic and participants, without an ID.");
       await authorize(input.participants, call);
-      record = create(input.topic, input.participants, call.sessionID);
-    } else if (input.action === "resume" && input.topic === undefined && input.participants === undefined) {
+      const item = input.work_id === undefined ? null : readWork(worktree, input.work_id);
+      record = create(input.topic, input.participants, call.sessionID, item && {
+        work_id: item.id, sync_stage: syncStage(item), caller_agent: call.agent
+      });
+    } else if (input.action === "resume" && input.topic === undefined && input.participants === undefined && input.work_id === undefined) {
       record = read(input.resume_id);
       if (record.caller !== call.sessionID) throw new Error("Resume from the original caller.");
       if (record.phase === "complete") throw new Error(completed(record));
@@ -215,6 +220,19 @@ export function roundtables(ctx, worktree, barrier, catalog) {
     return `Summarize the outcome only. The plugin adds the discussion details. ${endReason(record)}\n\n## Brief\n${record.topic}\n\n${history(record.turns)}`;
   }
 
+  function finish(record) {
+    if (record.work_id) {
+      updateWork(worktree, record.work_id, item => {
+        if (item.references.some(ref => ref.path === record.summaryPath)) return false;
+        item.references.push({ path: record.summaryPath, author: record.caller_agent, at: new Date().toISOString(),
+          ...(record.sync_stage && { sync_stage: record.sync_stage }) });
+      });
+    }
+    record.phase = "complete";
+    write(record);
+    return completed(record);
+  }
+
   async function hostStep({ id, summary }, call) {
     const record = read(id);
     if (call.agent !== host || record.host !== call.sessionID) throw new Error("Only this discussion's native host may conduct it.");
@@ -229,15 +247,14 @@ export function roundtables(ctx, worktree, barrier, catalog) {
       if (record.phase === "summary" && fs.existsSync(target)) {
         if (!record.summaryDigest || digest(fs.readFileSync(target)) !== record.summaryDigest)
           throw new Error("Existing summary does not match the saved publication.");
-        record.phase = "complete";
-        write(record);
-        return completed(record);
+        return finish(record);
       }
       if (summary === undefined) return await conduct(record, call);
       if (record.phase !== "summary" || !summary.trim()) throw new Error("Summary is not ready.");
       fs.mkdirSync(path.dirname(target), { recursive: true });
       const document = [
         `# ${id}`, "",
+        ...(record.work_id ? [`- **Work item:** ${record.work_id}`] : []),
         `- **Participants (speaking order):** ${record.participants.join(", ")}`,
         `- **Rounds:** ${record.turns.at(-1).round}`,
         `- **Ended because:** ${endReason(record)}`, "",
@@ -248,9 +265,7 @@ export function roundtables(ctx, worktree, barrier, catalog) {
       write(record);
       atomicWrite(target, document, true);
       if (fs.readFileSync(target, "utf8") !== document) throw new Error("Summary verification failed.");
-      record.phase = "complete";
-      write(record);
-      return completed(record);
+      return finish(record);
     } catch (error) {
       console.error(`[NomadWorks] ${id}:`, error.message);
       return resumeMessage(id);

@@ -16,15 +16,202 @@ beforeEach(() => {
 });
 afterEach(() => fs.rmSync(root, { recursive: true, force: true }));
 
-function call(name, args, agent = "product_manager") {
-  return JSON.parse(workTools[`nomadworks_work_${name}`].execute(args, { agent, worktree: dir }));
+function call(name, args, agent = "product_manager", teamMode = "full") {
+  return JSON.parse(workTools[`nomadworks_work_${name}`].execute(args, { agent, worktree: dir, teamMode }));
 }
 const task = { kind: "task", title: "Export", complexity: "standard", track: "implementation", slice: "logic" };
 const create = args => call("define_create", args);
 
+test("stable criterion IDs survive reorder, wording changes, removal and replacement without stale credit", () => {
+  const { id, criteria } = create({ ...task, criteria: [{ text: "Headers" }, { text: "Rows" }] });
+  const [a, b] = criteria.map(({ id, text }) => ({ id, text }));
+  const set = entries => call("define_set_criteria", { id, criteria: entries }).criteria;
+  const get = () => call("common_get", { id, parts: ["coverage"] }).coverage;
+  const qa = args => call("verify_add_result", { id, finding: "Checked export", verdict: "pass", ...args }, "qa_engineer");
+  qa({ ac_ids: [a.id, b.id], evidence: "tests.log" });
+  expect(set([b, a]).map(c => [c.id, c.revision])).toEqual([["AC-2", 1], ["AC-1", 1]]);
+  expect(get()[0].reviewers.qa_engineer).toEqual({ finding_id: "F-1", verdict: "pass", evidence: "tests.log" });
+  set([{ ...b, text: "Quoted rows" }, a]);
+  expect(get().map(c => c.reviewers.qa_engineer.verdict)).toEqual(["needs_recheck", "pass"]);
+  set([a, { text: "UTF-8" }]);
+  const snapshot = readWork(dir, id);
+  for (const invalid of [[a, a], [b], [{ id: "AC-10", text: "Unknown" }], [{ text: " " }]]) {
+    expect(() => set(invalid)).toThrow();
+  }
+  for (const invalid of [[b.id], ["AC-99"], [a.id, a.id]]) expect(() => qa({ ac_ids: invalid })).toThrow();
+  expect(readWork(dir, id)).toEqual(snapshot);
+  expect(snapshot.criteria.at(-1)).toMatchObject({ id: b.id, retired: true, revision: 2 });
+  expect(snapshot.verification[0].criteria).toEqual([{ id: a.id, revision: 1 }, { id: b.id, revision: 1 }]);
+  expect(get().map(c => c.id)).toEqual(["AC-1", "AC-3"]);
+  set([]);
+  expect(set([{ text: "New" }])[0].id).toBe("AC-4");
+});
+
+test("exploratory failures survive unrelated passes; only a linked retest resolves the original finding", () => {
+  const { id } = create({ ...task, criteria: [{ text: "Produces CSV" }, { text: "Quotes cells" }] });
+  const result = (args, agent = "qa_engineer") => call("verify_add_result", { id, finding: "Checked", verdict: "pass", ...args }, agent);
+  const status = () => call("common_get_status", { id }, "developer");
+  result({ ac_ids: ["AC-1", "AC-2"], verdict: "fail" });
+  result({ ac_ids: ["AC-1"], evidence: "lead.log" }, "tech_lead");
+  expect(status().coverage[0].reviewers).toMatchObject({ qa_engineer: { verdict: "fail" }, tech_lead: { verdict: "pass" } });
+  expect(result({ verdict: "unverified", finding: "Existing Unicode import looks wrong" }).finding_id).toBe("F-3");
+  result({ ac_ids: [] });
+  expect(status().outstanding_findings.map(f => f.id)).toEqual(["F-1", "F-3"]);
+  for (const [args, agent] of [[{ retest_of: "F-1" }, "tech_lead"], [{ retest_of: "F-99" }], [{ retest_of: "F-1", ac_ids: ["AC-1"] }]]) {
+    expect(() => result(args, agent)).toThrow();
+  }
+  result({ retest_of: "F-1" });
+  expect(status().coverage[1].reviewers.qa_engineer.verdict).toBe("pass");
+  expect(status().outstanding_findings.map(f => f.id)).toEqual(["F-3"]);
+  result({ retest_of: "F-3", verdict: "fail" });
+  expect(() => result({ retest_of: "F-3" })).toThrow(/latest/);
+  result({ retest_of: "F-6" });
+  expect(status().outstanding_findings).toEqual([]);
+  expect(status().coverage[0].reviewers.qa_engineer.finding_id).toBe("F-5");
+});
+
+test("approval alone requires nonblank free-text reason and failures leave no history", () => {
+  const { id } = create({ kind: "scr", title: "Proposal" });
+  call("scr_transition", { id, to: "review" });
+  for (const reason of [undefined, "", " \n"]) {
+    expect(() => call("scr_transition", { id, to: "approved", reason })).toThrow();
+  }
+  expect(call("common_get_status", { id })).toMatchObject({ status: "review", next_owner: "Product Owner" });
+  expect(readWork(dir, id).history).toHaveLength(1);
+  call("scr_transition", { id, to: "approved", reason: "PO approved in today's review" }, "business_analyst");
+  call("scr_transition", { id, to: "implemented" }, "workflow_runner");
+  expect(call("common_get_status", { id })).toMatchObject({ next_stage: null, next_action: null, can_advance: false });
+});
+
+test("mini verification accepts Tech Lead coverage, but still reports an unrelated QA failure", () => {
+  const { id } = create({ ...task, complexity: "tiny" });
+  supplyDeliveryEvidence(id);
+  const status = () => call("common_get_status", { id }, "business_analyst", "mini");
+  const move = to => call("coordinate_transition_task", { id, to }, "product_manager", "mini");
+  for (const state of ["pre_task_sync", "ready", "in_progress", "in_verification"]) move(state);
+  expect(status()).toMatchObject({ next_stage: "post_task_sync", can_advance: true, outstanding_findings: [] });
+  call("verify_add_result", { id, verdict: "fail", finding: "Regression" }, "qa_engineer");
+  expect(status().blockers).toEqual([{ owner: "qa_engineer", action: "Retest F-2 (fail): Regression" }]);
+  expect(() => move("post_task_sync")).toThrow(/Retest F-2/);
+  call("coordinate_transition_task", { id, to: "blocked", reason: "Waiting for sample input" });
+  expect(status()).toMatchObject({ blocked_from: "in_verification", reason: "Waiting for sample input", can_advance: false });
+  move("in_verification");
+  move("in_progress"); // unresolved evidence must never prevent a correction
+  move("abandoned");
+  expect(status()).toMatchObject({ disposition: "abandoned", next_stage: null });
+});
+
+test.each(["investigation", "spec"])("%s work does not need an implementation report or implementation signoffs", track => {
+  const parent = track === "spec" ? create({ kind: "scr", title: "Proposal" }).id : null;
+  const { id } = create({ ...task, track, ...(parent && { parent_id: parent }), objective: "Research", criteria: [{ text: "Report findings" }] });
+  const move = to => call("coordinate_transition_task", { id, to });
+  move("pre_task_sync");
+  const relative = "tasks/discussions/roundtables/ROUNDTABLE-001.md";
+  fs.mkdirSync(path.dirname(path.join(dir, relative)), { recursive: true });
+  fs.writeFileSync(path.join(dir, relative), "Agreed");
+  call("common_add_reference", { id, path: relative });
+  for (const state of ["ready", "in_progress", "in_verification", "post_task_sync"]) move(state);
+  expect(call("common_get_status", { id }).blockers.map(b => b.action)).toEqual(["Link a published post-task sync summary."]);
+});
+
+test("validator rejects inconsistent stable IDs, future revisions, dangling citations and invalid retest history", () => {
+  const { id, path: relative } = create({ ...task, criteria: [{ text: "Readable" }] });
+  call("verify_add_result", { id, finding: "Checked", verdict: "pass", ac_ids: ["AC-1"] }, "tech_lead");
+  const original = readWork(dir, id);
+  for (const corrupt of [
+    item => item.criteria.push(item.criteria[0]), item => { item.verification[0].id = "F-2"; },
+    item => { item.verification[0].criteria[0].revision = 9; }, item => { item.verification[0].criteria[0].id = "AC-99"; },
+    item => { item.verification[0].retest_of = "F-1"; }
+  ]) {
+    const item = structuredClone(original);
+    corrupt(item);
+    fs.writeFileSync(path.join(dir, relative), YAML.stringify(item));
+    expect(() => call("common_get_status", { id })).toThrow(/Invalid work item/);
+  }
+});
+
+test("get_status previews exactly the missing forward gates through a full complex lifecycle", () => {
+  const scr = create({ kind: "scr", title: "Export" });
+  const { id } = create({ ...task, complexity: "complex", parent_id: scr.id });
+  const status = (teamMode = "full") => call("common_get_status", { id }, "qa_engineer", teamMode);
+  const advance = to => call("coordinate_transition_task", { id, to });
+  const expectBlocked = pattern => {
+    const s = status();
+    expect(s).toMatchObject({ can_advance: false });
+    expect(s.blockers.map(b => b.action).join("\n")).toMatch(pattern);
+    const before = readWork(dir, id);
+    expect(() => advance(s.next_stage)).toThrow(s.blockers.map(b => `${b.owner}: ${b.action}`).join("\n"));
+    expect(readWork(dir, id)).toEqual(before);
+  };
+  const table = n => {
+    const file = `tasks/discussions/roundtables/ROUNDTABLE-00${n}.md`;
+    call("common_add_reference", { id, path: file });
+    return () => {
+      fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
+      fs.writeFileSync(path.join(dir, file), "Reviewed");
+    };
+  };
+  expect(status()).toMatchObject({ next_stage: "pre_task_sync", can_advance: true });
+  advance("pre_task_sync");
+  expectBlocked(/objective/);
+  call("define_update_brief", { id, objective: "Produce JSON" });
+  call("define_set_criteria", { id, criteria: [{ text: "Preserve order" }] });
+  const publish = table(1);
+  expectBlocked(/pre-task sync/);
+  publish();
+  expectBlocked(/approved parent SCR/);
+  call("scr_transition", { id: scr.id, to: "review" });
+  call("scr_transition", { id: scr.id, to: "approved", reason: "PO approved" });
+  expectBlocked(/technical plan/);
+  const child = create({ kind: "subtask", parent_id: id, slice: "logic", title: "Serializer" });
+  call("design_set_technical_plan", { id: child.id, text: "Use JSON encoding" }, "technical_architect");
+  expect(status("mini").blockers).toContainEqual(expect.objectContaining({ action: expect.stringMatching(/Rescope complex/) }));
+  advance("ready");
+  advance("in_progress");
+  expectBlocked(/implementation report/);
+  call("implement_add_report", { id, summary: "JSON export complete" }, "developer");
+  advance("in_verification");
+  expectBlocked(/AC-1/);
+  const check = (agent, args) => call("verify_add_result", { id, finding: "Export", verdict: "pass", ...args }, agent);
+  check("tech_lead", { ac_ids: ["AC-1"] });
+  expectBlocked(/passing verification result/);
+  check("qa_engineer", { finding: "Non-AC regression suite passed" });
+  check("qa_engineer", { verdict: "fail", finding: "Regression in text export" });
+  expectBlocked(/Retest F-3/);
+  check("qa_engineer", { retest_of: "F-3" });
+  advance("post_task_sync");
+  expectBlocked(/post-task sync/);
+  table(2)();
+  advance("awaiting_acceptance");
+  expect(status()).toMatchObject({ next_owner: "product_manager", next_stage: "done", can_advance: true });
+  call("define_set_criteria", { id, criteria: [{ id: "AC-1", text: "Preserve order and duplicates" }] });
+  expectBlocked(/AC-1/);
+  advance("in_verification");
+  for (const role of ["tech_lead", "qa_engineer"]) check(role, { ac_ids: ["AC-1"] });
+  advance("post_task_sync");
+  advance("awaiting_acceptance");
+  advance("done");
+  expect(status()).toMatchObject({ disposition: "accepted", next_action: null, next_stage: null });
+});
+
+// Supply the evidence prerequisites independently of the state-machine tests;
+// those tests exercise every edge, including correction and same-state no-ops.
+function supplyDeliveryEvidence(id) {
+  call("define_update_brief", { id, objective: "Export all entries" });
+  call("define_set_criteria", { id, criteria: [{ text: "Preserve order" }] });
+  call("implement_add_report", { id, summary: "Implemented" }, "developer");
+  call("verify_add_result", { id, finding: "Ordered", verdict: "pass", ac_ids: ["AC-1"], evidence: "test.log" }, "tech_lead");
+  for (const [index, stage] of ["pre_task_sync", "post_task_sync"].entries()) {
+    const relative = `tasks/discussions/roundtables/ROUNDTABLE-00${index + 1}.md`;
+    fs.mkdirSync(path.dirname(path.join(dir, relative)), { recursive: true });
+    fs.writeFileSync(path.join(dir, relative), "Reviewed.");
+    updateWork(dir, id, item => item.references.push({ path: relative, sync_stage: stage, author: "product_manager", at: new Date().toISOString() }));
+  }
+}
+
 test("creates all three kinds at permanent paths with valid work-specific routing and ancestry", () => {
   const scr = create({ kind: "scr", title: "Résumé: #1" });
-  const first = create({ ...task, parent_id: scr.id, criteria: "Quoted: 'a:b'\nSecond criterion." });
+  const first = create({ ...task, parent_id: scr.id, criteria: [{ text: "Quoted: 'a:b'\nSecond criterion." }] });
   const child = create({ kind: "subtask", title: "CSV tests", parent_id: first.id, slice: "qa" });
   expect(child).toMatchObject({ path: "work/subtasks/SCR-001-T01.01.yaml", complexity: "standard", track: "implementation", slice: "qa" });
   expect(create({ ...task, parent_id: scr.id }).id).toBe("SCR-001-T02");
@@ -33,7 +220,7 @@ test("creates all three kinds at permanent paths with valid work-specific routin
   expect(() => create({ ...task, parent_id: "SCR-003" })).toThrow(/No SCR-003/);
   expect(() => create({ kind: "task", title: "Incomplete" })).toThrow(/complexity/);
   call("define_update_brief", { id: first.id, title: "Renamed" });
-  expect(readWork(dir, first.id).criteria).toBe("Quoted: 'a:b'\nSecond criterion.");
+  expect(readWork(dir, first.id).criteria).toEqual([{ id: "AC-1", revision: 1, retired: false, text: "Quoted: 'a:b'\nSecond criterion." }]);
   expect(fs.existsSync(path.join(dir, first.path))).toBe(true);
 });
 
@@ -59,7 +246,7 @@ test("allocation sees local branches and other worktrees; listing never does", (
 
 test("separate updates preserve prose and attributed evidence, references link only once", () => {
   const { id } = create(task);
-  call("define_set_criteria", { id, text: "AC-1: Keep headers" }, "business_analyst");
+  call("define_set_criteria", { id, criteria: [{ text: "Keep headers" }] }, "business_analyst");
   call("design_set_technical_plan", { id, text: "Stream" }, "technical_architect");
   call("coordinate_set_execution_plan", { id, text: "Build then test" }, "workflow_runner");
   call("implement_add_report", { id, summary: "CSV ready" }, "developer");
@@ -75,15 +262,15 @@ test("separate updates preserve prose and attributed evidence, references link o
   const stamp = author => ({ author, at: expect.stringMatching(/^\d{4}-\d\d-\d\dT/) });
   expect(item.implementation_reports).toEqual([{ ...stamp("developer"), summary: "CSV ready" }]);
   expect(item.verification).toEqual([
-    { ...stamp("qa_engineer"), finding: "Missing header", verdict: "fail" },
-    { ...stamp("qa_engineer"), finding: "Header present", verdict: "pass", evidence: "test.log" }
+    { ...stamp("qa_engineer"), id: "F-1", criteria: [], finding: "Missing header", verdict: "fail" },
+    { ...stamp("qa_engineer"), id: "F-2", criteria: [], finding: "Header present", verdict: "pass", evidence: "test.log" }
   ]);
   expect(item.visual_reviews).toEqual([{ ...stamp("ui_ux_designer"), finding: "Readable", verdict: "good" }]);
   expect(item.decisions).toEqual([{ ...stamp("business_analyst"), decision: "Use CSV", reason: "PO request",
     decided_by: "Product Owner" }]);
   expect(item.references).toHaveLength(1);
   expect(item.notes[0].author).toBe("roundtable_host");
-  expect(call("common_get", { id, parts: ["criteria"] })).toEqual({ id, criteria: "AC-1: Keep headers" });
+  expect(call("common_get", { id, parts: ["criteria"] })).toEqual({ id, criteria: [{ id: "AC-1", text: "Keep headers", revision: 1, retired: false }] });
 });
 
 test("routing updates change only supplied fields and reject invalid edits without writing", () => {
@@ -105,9 +292,11 @@ test("routing updates change only supplied fields and reject invalid edits witho
 });
 
 test("closing or reopening a parent does not advance, close or reopen its subtasks", () => {
-  const parent = create(task);
+  const parent = create({ ...task, complexity: "tiny" });
   const child = create({ kind: "subtask", title: "Verify", parent_id: parent.id, slice: "qa" });
   const sibling = create({ kind: "subtask", title: "Docs", parent_id: parent.id, slice: "docs" });
+  supplyDeliveryEvidence(parent.id);
+  supplyDeliveryEvidence(child.id);
   const move = (id, to) => call("coordinate_transition_task", { id, to, reason: "Lifecycle check" });
   const delivery = ["pre_task_sync", "ready", "in_progress", "in_verification", "post_task_sync", "awaiting_acceptance"];
   for (const stage of delivery) move(parent.id, stage);
@@ -163,7 +352,8 @@ test("bounded pagination filters by metadata with stable cursors", () => {
 });
 
 test("task state machine supports blocking, resuming, correction, acceptance and reopening in place", () => {
-  const { id } = create(task);
+  const { id } = create({ ...task, complexity: "tiny" });
+  supplyDeliveryEvidence(id);
   const move = to => call("coordinate_transition_task", { id, to });
   expect(() => move("done")).toThrow(/Cannot transition/);
   for (const state of ["pre_task_sync", "blocked"]) move(state);
@@ -203,7 +393,8 @@ const taskTransitions = {
 };
 
 test.each(Object.keys(taskTransitions))("task transitions from %s obey stage and role boundaries", from => {
-  const { id, path: relative } = create(task);
+  const { id, path: relative } = create({ ...task, complexity: "tiny" });
+  supplyDeliveryEvidence(id);
   const file = path.join(dir, relative);
   const disposition = { done: "accepted", abandoned: "abandoned" };
   const original = YAML.stringify({ ...readWork(dir, id), status: from, pma_disposition: disposition[from] ?? null,
@@ -262,7 +453,7 @@ test("invalid YAML, schema, identity, symlinks and concurrent writes cannot over
   expect(note).toThrow(/EEXIST/);
   expect(fs.readFileSync(file, "utf8")).toBe(original);
   fs.unlinkSync(`${file}.lock`);
-  for (const invalid of ["id: [", YAML.stringify({ ...item, id: "TASK-005" }), YAML.stringify({ ...item, criteria: [] }),
+  for (const invalid of ["id: [", YAML.stringify({ ...item, id: "TASK-005" }), YAML.stringify({ ...item, criteria: "invalid" }),
     YAML.stringify({ ...item, schema_version: 9 }), YAML.stringify({ ...item, unknown: true })]) {
     fs.writeFileSync(file, invalid);
     expect(note).toThrow(/Invalid work item/);

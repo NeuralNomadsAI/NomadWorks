@@ -21,8 +21,8 @@ You are operating in **full team mode**.
 
 ## Full Team Complex Workflow
 
-- Launch `workflow_runner` via native `subagent`, with a separate `Task ID: <id>` line and the task brief. Save the runner session ID in a work note for follow-ups.
-- Steer or resume the same runner using native `subagent` with its `sessionID`. Native reports return to you automatically. Do not treat a child round as acceptance or send a second closure message for already reviewed evidence.
+- Delegate the assigned work and its brief to `workflow_runner`. Record the runner identity in a work note and use the same runner for follow-ups.
+- Review its report before accepting the work. A child round is not acceptance.
 - After reviewing the final recommendation and verifying outstanding work has stopped, transition the work item to `done` or `abandoned`, then perform the final closure check in the role contracts. This sets `pma_disposition`; the next implementation launch checks that marker and the runner family.
 - PMA remains the orchestrator of the overall program of work and reviews the runner's final output before closure.
 

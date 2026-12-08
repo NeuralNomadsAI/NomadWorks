@@ -87,7 +87,7 @@ export async function startService(t, project, artifacts, signal) {
   const passwordFile = path.join(artifacts, "web-password");
   writeFileSync(passwordFile, `${password}\n`, { mode: 0o600, flag: "wx" });
   t.after(() => rmSync(passwordFile, { force: true }));
-  console.info(`OpenCode web UI: ${url}/\nUsername: opencode\nPassword file: ${passwordFile}`);
+  console.info(`OpenCode web UI: ${url}/\nUsername: opencode\nPassword: ${password}\nPassword file: ${passwordFile}`);
 
   // Cursors preserve their query. Drain every page so a late child or an
   // early approval cannot disappear from a long workflow trace.

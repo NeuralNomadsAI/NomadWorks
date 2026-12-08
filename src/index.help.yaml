@@ -39,6 +39,8 @@ subagent:
   specialist: NomadWorks specialists cannot launch or resume subagents. On task assignments record results on the work ID; in roundtables give findings in your reply.
   coordinator: >-
     NomadWorks root sessions receive a background receipt; a session that already has a parent waits for the native report when calling a NomadWorks agent.
-    Issue independent assignments together. For a blocking follow-up, resume only your own idle child with its original agent role.
+    For a follow-up, clarification, correction, or retest on the same question or assignment, pass the sessionID returned by your original subagent call and keep the same agent role.
+    For a new, independent assignment, omit sessionID. Issue independent assignments together.
+    For a blocking follow-up, wait until your child is idle before resuming it.
     For task handoffs specify the IDs and entries to record. On completion read those entries instead of asking for a chat report.
     When PMA launches Workflow Runner, include a separate 'Task ID: <id>' line in the prompt. External agents keep native behavior.

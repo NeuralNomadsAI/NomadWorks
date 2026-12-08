@@ -122,7 +122,7 @@ Use this section when a task that was thought to be done must be resumed using t
 ### Decomposition (complex only)
 * Leave this section empty for `tiny` and `standard` tasks.
 * Use this section only when `complexity: complex`.
-* Add slice-based subtasks here as needed.
+* The agent defining a slice (PMA, Technical Architect, or BA) links its subtask here. For a new slice, use `nomadworks_create_work_artifact` with `kind: subtask`, `title`, and this task's ID as `parent`.
 
 ### Slice Planning
 * **Use one primary slice for `tiny` and `standard` tasks.**

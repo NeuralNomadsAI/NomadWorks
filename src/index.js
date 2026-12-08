@@ -9,6 +9,7 @@ import { busyLegacyRunners, workflowOwnership } from "./workflow.js";
 import { ensureRunnerDepth } from "./project-config.js";
 import { specialistBarrier, specialistRoles } from "./specialists.js";
 import { roundtables } from "./roundtable.js";
+import { artifactKinds, createWorkArtifact } from "./work-artifacts.js";
 import { Plugin } from "@opencode/plugin";
 import { nomadworks_validate_logic } from "./validate_logic.js";
 
@@ -867,6 +868,20 @@ async function setupNomadWorks(ctx) {
     }
   }
   const tools = {
+    nomadworks_create_work_artifact: tool({
+      description: "Create an SCR, task, or subtask from its template. Returns the new ID and checkout-relative Markdown path to edit. PMA and BA may create all three; Technical Architect may create tasks and subtasks.",
+      args: {
+        kind: { type: "string", enum: ["scr", "task", "subtask"] },
+        title: string("Short title for the new artifact"),
+        scr: string("Task only: existing SCR ID in this checkout. Omit for a standalone task."),
+        parent: string("Subtask only, required: existing parent task ID in this checkout. Its SCR is inherited.")
+      },
+      required: ["kind", "title"],
+      execute(args, context) {
+        if (repoCfg.enabled !== true) throw new Error("Initialize NomadWorks before creating work artifacts.");
+        return JSON.stringify(createWorkArtifact(args, context, PKG_ROOT));
+      }
+    }),
     nomadworks_init: tool({
       description: "Initialize the NomadWorks workflow and CodeMap in the current repository",
       args: {
@@ -1313,6 +1328,7 @@ ${YAML.stringify(dumpConfig).trim()}
     editor.default("product_manager");
   });
   await ctx.session.hook("context", event => {
+    if (repoCfg.enabled !== true || !artifactKinds(event.agent).length) delete event.tools.nomadworks_create_work_artifact;
     if (event.agent !== "roundtable_host") delete event.tools.nomadworks_roundtable_host;
     if (!["product_manager", "workflow_runner"].includes(event.agent)) delete event.tools.nomadworks_roundtable;
     if (repoCfg.enabled && agentSnapshot[event.agent] && event.tools.subagent) {
@@ -1345,7 +1361,7 @@ ${YAML.stringify(dumpConfig).trim()}
       editor.add({
         ...definition,
         name,
-        options: { permission: name, ...(name.startsWith("nomadworks_roundtable") ? { codemode: false } : {}) },
+        options: { permission: name, ...(name.startsWith("nomadworks_roundtable") || name === "nomadworks_create_work_artifact" ? { codemode: false } : {}) },
         async execute(args, context) {
           const session = await ctx.session.get({ sessionID: context.sessionID });
           if (checkoutRoot(session.location.directory) !== worktree) {

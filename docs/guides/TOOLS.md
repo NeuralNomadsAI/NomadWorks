@@ -2,6 +2,21 @@
 
 This page documents the tools provided by the NomadWorks plugin.
 
+## `nomadworks_create_work_artifact`
+
+Creates one editable Markdown file from the bundled template and returns `kind`, `id`, and its checkout-relative `path`. PMA and BA can create all three kinds. Technical Architect can create tasks and subtasks. Update the returned file and the workflow registry after creation.
+
+| Example input | New file (example) |
+| --- | --- |
+| `{"kind":"scr","title":"Export history"}` | `docs/scrs/SCR-046-export-history.md` |
+| `{"kind":"task","title":"Write CSV","scr":"SCR-046"}` | `tasks/todo/SCR-046-T01-write-csv/task.md` |
+| `{"kind":"subtask","title":"Escape CSV fields","parent":"SCR-046-T01"}` | `tasks/todo/SCR-046-T01.01-escape-csv-fields/task.md` |
+| `{"kind":"task","title":"Investigate encoding"}` | `tasks/todo/TASK-024-investigate-encoding/task.md` |
+
+A task's supplied SCR or a subtask's required parent task must exist in the caller's checkout. Omit `scr` on a task only for work eligible to stand alone. A subtask inherits its parent's SCR (or `null`) and gets the next dotted number under that parent.
+
+The tool uses the highest visible sequence plus one in each scope. A legacy dated ID such as `TASK-2026-12-07-023` contributes 23 to its sequence; duplicates do not prevent creation. The scan includes local branch tips and files on disk in linked worktrees, including archived artifacts. There is no reservation or cross-worktree lock; simultaneous calls can choose the same ID, but an existing destination file is never overwritten.
+
 ## `nomadworks_init`
 
 Initializes NomadWorks in the current repository.

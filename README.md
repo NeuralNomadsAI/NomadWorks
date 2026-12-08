@@ -101,6 +101,7 @@ Together, these agents act as a coordinated delivery team rather than a loose se
 NomadWorks provides these plugin tools:
 
 - `nomadworks_init`
+- `nomadworks_create_work_artifact` (create an SCR, task, or subtask from its template)
 - `nomadworks_validate`
 - `nomadworks_start_discussion`
 - `nomadworks_stop_discussion`

@@ -144,9 +144,42 @@ test.each(["mini", "full"])("init reloads the catalogs for %s mode", async mode 
     expect(f.agents.get("product_manager").permissions).toContainEqual(allow("subagent"));
     expect(f.agents.get("workflow_runner").permissions).not.toContainEqual(allow("subagent"));
   }
-  expect(f.tools.size).toBe(7); // six NomadWorks tools plus native subagent
+  expect(f.tools.size).toBe(8); // seven NomadWorks tools plus native subagent
   f.cleanup();
   expect(f.subscriptionSignal.aborted).toBe(true);
+});
+
+test("work artifact creation is visible only to its authors and enforces kind on execution", async () => {
+  const f = await fixture("full");
+  const tool = "nomadworks_create_work_artifact";
+  for (const agent of ["product_manager", "business_analyst", "technical_architect", "tech_lead", "workflow_runner", "roundtable_host"]) {
+    const event = { agent, tools: { [tool]: {} } };
+    f.hooks["session.context"](event);
+    expect(Object.hasOwn(event.tools, tool)).toBe(["product_manager", "business_analyst", "technical_architect"].includes(agent));
+    f.sessions.set(agent, { agent, location: { directory: f.directory } });
+  }
+  const args = { kind: "scr", title: "Export $& history" };
+  await expect(f.execute(tool, args, "tech_lead")).rejects.toThrow(/may not create/);
+  await expect(f.execute(tool, args, "technical_architect")).rejects.toThrow(/may not create/);
+  const scr = JSON.parse((await f.execute(tool, args, "business_analyst")).content);
+  expect(scr).toEqual({ kind: "scr", id: "SCR-001", path: "docs/scrs/SCR-001-export-history.md" });
+  expect(fs.readFileSync(path.join(f.directory, scr.path), "utf8")).toContain("# SCR-001: Export $& history");
+  const task = JSON.parse((await f.execute(tool, { kind: "task", title: "Write CSV", scr: scr.id }, "business_analyst")).content);
+  expect(task.id).toBe("SCR-001-T01");
+  const content = fs.readFileSync(path.join(f.directory, task.path), "utf8");
+  expect(content).toContain("scr: SCR-001\n");
+  expect(content).toContain("### Pre Sync");
+  expect(content).toContain(`(<../../../${scr.path}>)`);
+  for (const [i, agent] of ["technical_architect", "business_analyst", "product_manager"].entries()) {
+    const child = JSON.parse((await f.execute(tool, { kind: "subtask", title: "CSV slice", parent: task.id }, agent)).content);
+    expect(child.id).toBe(`${task.id}.0${i + 1}`);
+    const text = fs.readFileSync(path.join(f.directory, child.path), "utf8");
+    expect(text).toContain(`parent: ${task.id}\n`);
+    expect(text).toContain(`scr: ${scr.id}\n`);
+    expect(text).toContain(`[${task.id}](<${path.relative(path.dirname(child.path), task.path)}>)`);
+  }
+  const architectTask = await f.execute(tool, { kind: "task", title: "Architecture task", scr: scr.id }, "technical_architect");
+  expect(JSON.parse(architectTask.content).id).toBe("SCR-001-T02");
 });
 
 test("specialists cannot launch a child even if the native tool is visible", async () => {

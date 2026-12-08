@@ -25,6 +25,8 @@
     "docs",
     "policies",
     "templates",
+    "tasks/task-template.md",
+    "tasks/subtask-template.md",
     "Agents_Common.md"
   ],
   "dependencies": {

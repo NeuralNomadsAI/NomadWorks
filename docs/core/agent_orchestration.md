@@ -31,14 +31,14 @@ Record the returned table ID as pending in the SCR or task section named below. 
 
 #### Phase 1: Negotiation & Definition (Human-Centric)
 0.  **Requirement Discovery:** User (PO) discusses high-level goals with the PMA and Tech Lead.
-1.  **Pre-Spec-Change Sync:** PMA asks BA and Tech Lead what behavior and acceptance criteria to propose in the draft SCR. PMA links the summary under **Review & Approval**, updates the proposal and criteria, and identifies any decision for the PO.
+1.  **Pre-Spec-Change Sync:** Use the existing draft SCR, or have its author (PMA or BA) create it with `nomadworks_create_work_artifact` (`kind: scr`, `title`). PMA gives that path to BA and Tech Lead and asks what behavior and acceptance criteria to propose. PMA links the summary under **Review & Approval**, updates the proposal and criteria, and identifies any decision for the PO.
 2.  **Iteration Loop:** The PO, BA, and Tech Lead iterate on the SCR file until all details are clear and approved.
 3.  **The Truth Anchor:** Once approved, the SCR file serves as the definitive source of truth for the change.
 
 #### Phase 2: Delegated Implementation (Agent-Centric)
 4.  **Batch Initiation:** The PO identifies one or more **Approved SCRs** for implementation.
 5.  **Delegated Cycle (Sequential Execution):** The PMA processes tasks one-by-one. A task MUST be fully completed (including commit and archiving) before the next task begins.
-    *   **Task Decomposition & Impact Mapping:** The PMA and **Technical Architect** review the SCR to map its **Impact Surface**. They then decompose the SCR into slice-based micro-tasks.
+    *   **Task Decomposition & Impact Mapping:** PMA and Technical Architect map the SCR's impact. The agent defining a piece of work (PMA, Architect, or BA) reuses its file if one exists. Otherwise that agent calls `nomadworks_create_work_artifact` with `kind: task`, `title`, and the `scr` ID. When splitting an existing task into independently scoped slices, use `kind: subtask`, `title`, and the `parent` task ID instead. Complete the returned file, link it from the SCR or parent task, and update the task registry. A specialist assignment within an existing task stays a step in that task.
     *   **Sequential Loop:** For each Micro-Task:
         1. **Task Initiation:** Activate the task card.
         2. **Pre-Task Sync:** Ask whether the task can be implemented and verified as written. Link the summary under **Pre Sync**, apply any agreed plan or verification changes within the approved scope, and record **Ready** or **Blocked** before assigning implementation.

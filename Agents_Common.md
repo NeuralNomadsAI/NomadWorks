@@ -36,9 +36,9 @@ Refer to `docs/core/agent_orchestration.md` for the full strategy. Key highlight
 
 ## 4.1 Task Model
 
-Read your assignment with `nomadworks_work_common_get`. Use the work tools advertised for your role: in Code Mode, discover the exact callable paths with `search`; when offered directly, use the native calls. Never edit work YAML or keep a separate registry.
+Read your assignment with `nomadworks_work_common_get`. Call the work tools advertised for your role directly. Never edit work YAML or keep a separate registry.
 
-Prefer one model turn for related work calls. Use a batch input when available. In Code Mode, await each prerequisite and use its returned IDs for dependent calls; parallelize only independent calls. A script is not a transaction. Check each result; do not replay successful writes, guess approvals, or read an item back solely to confirm a write.
+Use a batch input when available. Wait for each prerequisite and use its returned IDs for dependent calls; parallelize only independent calls. Check each result; do not replay successful writes, guess approvals, or read an item back solely to confirm a write.
 
 Check `nomadworks_work_common_get_status` before a handoff. Resolve blockers and judge the evidence; a clear tool check is not approval. Associate each workflow sync with the work it informs.
 

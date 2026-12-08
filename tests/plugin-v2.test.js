@@ -305,12 +305,11 @@ test("group prefixes filter the model catalog and are enforced at execution", as
   expect((await f.execute(prefix + "common_get", { id: task.id, parts: ["references"] })).content).toContain("ROUNDTABLE-001");
 });
 
-test("work tools support Code Mode and reject invalid input or a mismatched checkout as errors", async () => {
+test("NomadWorks tools are direct-only, and work tools reject invalid input or a mismatched checkout", async () => {
   const f = await fixture("full");
   const name = "nomadworks_work_common_get";
   for (const [id, tool] of f.tools) {
-    if (id.startsWith("nomadworks_work_")) expect(tool.options.codemode).toBe(true);
-    if (id.startsWith("nomadworks_roundtable")) expect(tool.options.codemode).toBe(false);
+    if (id.startsWith("nomadworks_")) expect(tool.options.codemode).toBe(false);
   }
   await expect(f.execute(name, { id: "TASK-001", parts: ["acceptance"] })).rejects.toThrow(/allowed values/);
   await expect(f.execute(name, { id: "TASK-001" })).rejects.toThrow(/No TASK-001/);

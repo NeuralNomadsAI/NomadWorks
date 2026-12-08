@@ -70,7 +70,7 @@ class Model(http.server.BaseHTTPRequestHandler):
                     calls = [("nomadworks_roundtable_host", {"id": table_id, "summary": "# Export label\n\nBoth specialists reviewed the export label. Neither added a concern in round two."})]
         elif role == "pma" and n == 1:
             args = {"kind": "task", "title": "Review demo", "complexity": "complex", "track": "technical", "slice": "qa"}
-            calls = [("execute", {"code": f"return await tools.nomadworks_work_define_create({json.dumps(args)})"})]
+            calls = [("nomadworks_work_define_create", args)]
         elif role == "pma" and n == 2:
             calls = [("subagent", {"agent":"workflow_runner", "description":"Review demo", "prompt":"Task ID: TASK-001\nGet QA and Tech Lead reviews."})]
         elif role == "runner" and n == 1:
@@ -155,9 +155,10 @@ def check_catalog(project, api, model):
         state = eventually(result, f"{agent} Code Mode search")
         assert state["status"] == "completed", state
         paths = json.loads(next(part["text"] for part in state["content"] if part["type"] == "text"))
-        visible = model.direct[agent] | {p.removeprefix("tools.") for p in paths}
+        assert paths == [], (agent, "Unexpected NomadWorks tools in Code Mode", paths)
+        visible = model.direct[agent]
         assert visible == {"nomadworks_" + s for s in suffixes}, (agent, sorted(visible), sorted(suffixes))
-        print(f"PASS: {agent} sees exactly {len(visible)} NomadWorks tools.")
+        print(f"PASS: {agent} sees {len(visible)} direct NomadWorks tools and none in Code Mode.")
 
 
 def run(tmp, model):

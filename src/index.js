@@ -1431,8 +1431,7 @@ ${YAML.stringify(dumpConfig).trim()}
       editor.add({
         ...definition,
         name,
-        options: { permission: name, ...(isWorkTool(name) ? { codemode: true } :
-          name.startsWith("nomadworks_roundtable") ? { codemode: false } : {}) },
+        options: { permission: name, codemode: false },
         async execute(args, context) {
           if (isWorkTool(name) && repoCfg.enabled !== true) throw new Error("Initialize NomadWorks before using work tools.");
           const session = await ctx.session.get({ sessionID: context.sessionID });

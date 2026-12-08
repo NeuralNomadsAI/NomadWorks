@@ -13,7 +13,7 @@ These checks reduce accidental access; they are not filesystem isolation. OpenCo
 
 ## YAML work tools
 
-All names in this table begin with `nomadworks_work_`. Whole-action permission rules filter the Code Mode catalog before the model request; work-tool handlers also check the caller's role. Retained built-ins such as `build` get at most the common work tools. Managed agents get setup and discussion tools according to their agent definitions. To check discovery on a real OpenCode server, run `npm run build && python3 scripts/native-specialist-smoke.py --catalog`; it uses a local test model.
+All names in this table begin with `nomadworks_work_`. NomadWorks exposes its tools directly, not through Code Mode. Whole-action permission rules filter the tools before the model request; work-tool handlers also check the caller's role. Retained built-ins such as `build` get at most the common work tools. Managed agents get setup and discussion tools according to their agent definitions. To check discovery on a real OpenCode server, run `npm run build && python3 scripts/native-specialist-smoke.py --catalog`; it uses a local test model.
 
 | Tools (without the prefix) | Who uses them | What to look for in a review |
 | --- | --- | --- |

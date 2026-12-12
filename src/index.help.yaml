@@ -22,7 +22,9 @@ nomadworks_stop_discussion:
 nomadworks_roundtable:
   description: Convene specialists for a sync or standalone discussion. Returns a table ID immediately; the native host later reports a verified summary path or a resume instruction. Requires an enabled host and two delegation levels.
   parameters:
-    action: Start requires topic and participants, with optional work_id. To resume an interrupted table, call from the original session with only action and resume_id.
+    action: Start requires topic and participants, with optional work_id. From the original session, use add_question with roundtable_id and question during discussion, or resume with only resume_id after interruption.
+    roundtable_id: Table returned by start. Only for add_question, before summarization begins.
+    question: Follow-up for every speaker in the next full round. Repeat add_question to queue more.
     work_id: Local work item to link to the published summary. This does not add the item to the speakers' brief.
     topic: Question for the speakers. Include the relevant work ID and evidence paths even when supplying work_id.
     participants: At least two distinct enabled specialists in speaking order; the caller must be allowed to delegate to each.

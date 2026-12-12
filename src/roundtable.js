@@ -45,8 +45,16 @@ export function nextTurn(record) {
   const round = Math.floor(turns.length / participants.length) + 1;
   const offset = turns.length % participants.length;
   if (round > roundLimit(record) || (round > 2 && offset === 0 &&
+    !record.questions?.some(q => q.round === round) &&
     turns.slice(-participants.length).every(t => isPass(t.reply, t.agent)))) return null;
   return { round, position: offset + 1, agent: participants[offset] };
+}
+
+function questionsFor(record, round) {
+  const questions = (record.questions ?? []).filter(q => round === undefined || q.round === round);
+  if (!questions.length) return "";
+  return "\n\n## Follow-up questions\n\n" + questions.map(({ round, question }) =>
+    `**Round ${round}:** ${question}`).join("\n\n");
 }
 
 function promptFor(record, turn) {
@@ -58,8 +66,10 @@ function promptFor(record, turn) {
     round: turn.round, position: turn.position, signature: `[Agent Message] From: ${turn.agent} To: ${host}`,
     history: history(record.turns.slice(previous + 1)) || "No earlier contributions. You are the first speaker."
   };
+  const questions = questionsFor(record, turn.round);
   return `[Agent Message] From: ${host} To: ${turn.agent}\n\n` +
-    fs.readFileSync(path.join(prompts, `${name}.txt`), "utf8").replace(/\{\{(\w+)\}\}/g, (_, k) => values[k]);
+    fs.readFileSync(path.join(prompts, `${name}.txt`), "utf8").replace(/\{\{(\w+)\}\}/g, (_, k) => values[k]) +
+    (questions ? `${questions}\n\nAddress each new question from the caller in this turn.` : "");
 }
 
 function atomicWrite(file, text, exclusive = false) {
@@ -141,8 +151,24 @@ export function roundtables(ctx, worktree, barrier, catalog) {
   }
 
   async function start(input, call) {
-    if (!["product_manager", "workflow_runner"].includes(call.agent)) throw new Error("Only PMA or Workflow Runner may start or resume a round table.");
+    if (!["product_manager", "workflow_runner"].includes(call.agent)) throw new Error("Only PMA or Workflow Runner may manage a round table.");
     if (!catalog()[host]) throw new Error("Round tables require an enabled host.");
+    if (input.action === "add_question") {
+      if (!input.roundtable_id || typeof input.question !== "string" || !input.question.trim() ||
+          input.topic !== undefined || input.participants !== undefined || input.work_id !== undefined || input.resume_id !== undefined)
+        throw new Error("add_question requires only roundtable_id and a nonempty question.");
+      const current = read(input.roundtable_id);
+      if (current.caller !== call.sessionID) throw new Error("Add questions from the original caller.");
+      if (current.phase !== "discussion" || !current.host) throw new Error("Questions require an open discussion.");
+      // The current speaker's turn is not yet recorded. Never change a round midway.
+      const round = Math.floor(current.turns.length / current.participants.length) + 2;
+      (current.questions ??= []).push({ round, question: input.question.trim() });
+      current.roundLimit = Math.max(roundLimit(current), round);
+      write(current);
+      return `${current.id}: question queued for round ${round}.`;
+    }
+    if (input.roundtable_id !== undefined || input.question !== undefined)
+      throw new Error("roundtable_id and question are only for add_question.");
     let record;
     if (input.action === "start") {
       if (input.resume_id !== undefined || !input.topic?.trim()) throw new Error("Start requires a topic and participants, without an ID.");
@@ -199,24 +225,31 @@ export function roundtables(ctx, worktree, barrier, catalog) {
 
   async function conduct(record, call) {
     const tool = await native();
+    // The caller can update the checkpoint during any await. Refresh before
+    // each synchronous mutation so speaker progress never overwrites questions.
+    record = read(record.id);
     for (let turn = nextTurn(record); turn; turn = nextTurn(record)) {
       const sessionID = Object.hasOwn(record.sessions, turn.agent) && record.sessions[turn.agent];
       const result = await tool.execute({ agent: turn.agent, description: `${record.id}: ${turn.agent}`,
         prompt: promptFor(record, turn), ...(sessionID ? { sessionID } : {}) }, {
         ...call, async progress(update) {
           if (update.sessionID && !sessionID) {
+            record = read(record.id);
             record.sessions[turn.agent] = update.sessionID;
             write(record);
           }
           // Participant IDs belong in the checkpoint, not in the host launch receipt.
         }
       });
+      record = read(record.id);
       record.turns.push({ ...turn, reply: reportText(result) });
       write(record);
     }
     record.phase = "summary";
     write(record);
-    return `Summarize the outcome only. The plugin adds the discussion details. ${endReason(record)}\n\n## Brief\n${record.topic}\n\n${history(record.turns)}`;
+    const questions = questionsFor(record);
+    const instruction = questions ? " Include the outcome or unresolved points for each follow-up question." : "";
+    return `Summarize the outcome only.${instruction} The plugin adds the discussion details. ${endReason(record)}\n\n## Brief\n${record.topic}${questions}\n\n${history(record.turns)}`;
   }
 
   function finish(record) {
@@ -258,7 +291,7 @@ export function roundtables(ctx, worktree, barrier, catalog) {
         `- **Participants (speaking order):** ${record.participants.join(", ")}`,
         `- **Rounds:** ${record.turns.at(-1).round}`,
         `- **Ended because:** ${endReason(record)}`, "",
-        "## Original brief", "", record.topic, "",
+        "## Original brief", "", record.topic + questionsFor(record), "",
         "## Outcome", "", summary
       ].join("\n");
       record.summaryDigest = digest(document);

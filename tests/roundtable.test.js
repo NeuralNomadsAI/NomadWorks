@@ -85,6 +85,65 @@ test("six-round limit, same native participants, incremental prompts and verifie
   expect(f.launch).toHaveBeenCalledTimes(count);
 });
 
+test("live questions reach every speaker next round despite passes, and appear in the summary", async () => {
+  const f = fixture();
+  const table = f.load();
+  const id = await table.start(start, call);
+  const add = question => f.load().start({ action: "add_question", roundtable_id: id, question }, call);
+  const prompts = [];
+  f.launch.mockImplementation(async (input, { progress }) => {
+    prompts.push(input);
+    if (prompts.length === 1) await add("Which formats?");
+    await progress({ sessionID: input.agent });
+    if (prompts.length === 2) await add("Which clients?");
+    if (prompts.length === 4) expect(await add("Any risks?")).toContain("round 3");
+    return { content: `completed: <subagent>\n${marker}\n</subagent>` };
+  });
+  const transcript = await table.hostStep({ id }, hostCall);
+  expect(prompts).toHaveLength(6);
+  for (const [index, { prompt, sessionID, agent }] of prompts.entries()) {
+    if (index >= 2) expect(sessionID).toBe(agent);
+    if (index === 2 || index === 3) expect(prompt).toMatch(/Which formats\?[\s\S]*Which clients\?/);
+    else expect(prompt).not.toContain("Which");
+    expect(prompt.includes("Any risks?")).toBe(index >= 4);
+  }
+  expect(transcript).toContain("Any risks?");
+  await expect(add("Too late?")).rejects.toThrow(/open discussion/);
+  await table.hostStep({ id, summary: "Still unresolved." }, hostCall);
+  const document = fs.readFileSync(path.join(f.dir, f.read(id).summaryPath), "utf8");
+  expect(document).toMatch(/Review export[\s\S]*Which formats\?[\s\S]*Which clients\?[\s\S]*Any risks\?[\s\S]*Still unresolved/);
+  await expect(add("Again?")).rejects.toThrow(/open discussion/);
+});
+
+test("runner follow-up during the final turn survives interruption and extends the table once", async () => {
+  const f = fixture();
+  const runner = { ...call, agent: "workflow_runner", sessionID: "runner" };
+  const table = f.load();
+  const id = await table.start(start, runner);
+  const add = { action: "add_question", roundtable_id: id, question: "What about legacy exports?" };
+  await expect(table.start(add, call)).rejects.toThrow(/original caller/);
+  await expect(table.start({ ...add, question: " " }, runner)).rejects.toThrow(/nonempty/);
+  await expect(table.start({ ...add, topic: "Replace" }, runner)).rejects.toThrow(/requires only/);
+  const launch = f.launch.getMockImplementation();
+  f.launch.mockImplementation(async (input, context) => {
+    if (input.prompt.includes("Round 6, turn 2")) {
+      expect(await table.start(add, runner)).toContain("round 7");
+      return { content: "error: interrupted" };
+    }
+    return launch(input, context);
+  });
+  expect(await table.hostStep({ id }, hostCall)).toContain("resume_id");
+  f.launch.mockImplementation(launch);
+  const restarted = f.load();
+  await restarted.start({ action: "resume", resume_id: id }, runner);
+  expect(await restarted.hostStep({ id }, hostCall)).toContain("Round limit reached (7)");
+  expect(f.read(id).turns).toHaveLength(14);
+  for (const [input] of f.launch.mock.calls.slice(-2)) {
+    expect(input.prompt).toContain(add.question);
+    expect(input.sessionID).toBe(input.agent);
+  }
+});
+
 test("simultaneous starts allocate distinct IDs without reusing a published summary", async () => {
   const f = fixture();
   const published = path.join(f.dir, "nomadworks/tasks/TASK-024/discussions/roundtables");

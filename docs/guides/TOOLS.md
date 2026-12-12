@@ -89,6 +89,14 @@ Use validation to answer “Can another agent navigate this checkout and read it
 
 The caller receives a table ID immediately. A hidden host runs as its native child, and at least two distinct, enabled specialists speak as children of the host. The caller must be allowed to delegate to each participant. A table uses two levels below the caller; a runner-led table therefore needs three below PMA. Each speaker keeps one session across rounds and receives the intervening contributions. After the opening round, a full round of passes ends the discussion; a pass is not agreement. If five discussion rounds do not settle the topic, a sixth collects final views.
 
+The original PMA or Workflow Runner session can add questions before summarization begins:
+
+```json
+{"action":"add_question","roundtable_id":"ROUNDTABLE-001","question":"How would this affect backward compatibility?"}
+```
+
+The tool returns the target round. Everyone finishes the current round first. Each speaker receives all queued questions in order in the next round, even after a full round of passes or at the normal round limit. Questions survive interruption and resume. The published summary lists them alongside the original brief and reports their outcomes.
+
 **`nomadworks_roundtable_host`.** Only the assigned host session uses this internal tool. The host publishes agreements, conditions and unresolved differences. NomadWorks adds the original brief, speakers, round count and ending reason. A work-bound table publishes `discussions/roundtables/ROUNDTABLE-NNN.md` beneath its owner and links the verified summary to that item. A standalone table publishes under `nomadworks/discussions/roundtables/`. Its transcript, session identities and recovery state stay in `.nomadworks/runtime/roundtables/ROUNDTABLE-NNN.yaml`.
 
 **If interrupted:** preserve the checkpoint and resume from the original caller, for example `{"action":"resume","resume_id":"ROUNDTABLE-001"}`. Do not supply new participants or a new work ID. Resume reuses the host and speakers and retries the first turn missing from the checkpoint, even if a reply appeared in chat. If only publication or linking remains, the speakers do not repeat the discussion. A running or completed table cannot be resumed; revisit a completed topic in a new table referencing the earlier summary.

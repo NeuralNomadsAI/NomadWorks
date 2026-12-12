@@ -1133,7 +1133,9 @@ async function setupNomadWorks(ctx) {
     }),
     nomadworks_roundtable: tool({
       args: {
-        action: { type: "string", enum: ["start", "resume"] },
+        action: { type: "string", enum: ["start", "resume", "add_question"] },
+        roundtable_id: string,
+        question: string,
         work_id: string,
         topic: string,
         participants: { type: "array", items: { type: "string" } },

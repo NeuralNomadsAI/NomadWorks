@@ -13,24 +13,65 @@ These checks reduce accidental access; they are not filesystem isolation. OpenCo
 
 ## YAML work tools
 
-All names in this table begin with `nomadworks_work_`. NomadWorks exposes its tools directly, not through Code Mode. Whole-action permission rules filter the tools before the model request; work-tool handlers also check the caller's role. Retained built-ins such as `build` get at most the common work tools. Managed agents get setup and discussion tools according to their agent definitions. To check discovery on a real OpenCode server, run `npm run build && python3 scripts/native-specialist-smoke.py --catalog`; it uses a local test model.
+Use these four tools directly in OpenCode, not through Code Mode. Work records are local to the current checkout. Use IDs returned by the plugin, not filenames or invented IDs.
 
-| Tools (without the prefix) | Who uses them | What to look for in a review |
+| Tool | When to call it | What you get |
 | --- | --- | --- |
-| `common_list`, `common_get`, `common_get_status` | All roles | List locates work in this checkout; get shows the stored record; status shows the selected item and its whole tree. An SCR includes tasks and their subtasks, a task includes its subtasks, and a leaf has no children. |
-| `common_add_note`, `common_add_reference` | All roles | Notes preserve reasoning; references point to evidence, specs and discussions. A note saying “looks good” is not a verification result. |
-| `define_create`, `define_update_brief`, `define_update_routing`, `define_set_criteria` | PMA, Business Analyst, Technical Architect | The brief defines scope; routing identifies the type of work; acceptance criteria define observable outcomes. Only PMA or BA creates an SCR. |
-| `design_set_technical_plan` | Architect, Tech Lead | The agreed design, affected interfaces and constraints. |
-| `coordinate_set_execution_plan`, `coordinate_assign`, `coordinate_transition_task` | PMA, Workflow Runner | The execution plan records sequence and handoffs. Assignment changes the owner; native delegation starts the work. A transition changes only the named item, not its children. Only PMA accepts, abandons or reopens it. |
-| `implement_add_report` | Developer, Tech Lead, QA Engineer | What the author delivered, including new or changed tests. Look separately for verification results. |
-| `verify_add_result` | QA Engineer, Tech Lead | Attributed findings, evidence and retests. Each reviewer's verdict remains visible. |
-| `visual_add_review` | UI/UX Designer | A visual judgment based on screenshots or other visual evidence: acceptable, fix now or future enhancement. |
-| `decision_record` | PMA, BA, Workflow Runner | What was decided, why, and by whom. The recorder and decision-maker can be different people. |
-| `scr_transition` | PMA, BA, Workflow Runner | The proposal's review and approval history. Approval requires a free-text reason citing the PO. The runner can mark an approved SCR implemented, but cannot approve it. |
+| `nomadworks_work_list` | Find an existing item by title, owner, parent, routing or status. | Summaries and a cursor for the next page. |
+| `nomadworks_work_get` | Read an assignment or review a handoff. Use `{"id":"TASK-042","parts":["all"]}` for the full record or `{"id":"TASK-042","parts":["verification","notes"]}` for specific evidence. | Status, next action, blockers, coverage and descendant status **plus** requested fields on this ID. Omit `parts` for status alone. |
+| `nomadworks_work_create` | Start a new proposal, task or subtask. Include known objective, scope and criteria. | Permanent ID, path, routing and allocated acceptance criterion (AC) IDs. |
+| `nomadworks_work_update` | Record all changes ready now for one existing ID, in order. | Local status, coverage, outstanding findings, blockers, next action and owner, number of changes and any new criterion or finding IDs. |
+
+### One call per item and decision point
+
+For example, after reviewing the pre-task sync and confirming readiness, the coordinator can record the handoff and start execution together on a `ready` task:
+
+```json
+{
+  "id": "TASK-042",
+  "operations": [
+    {"action":"set_execution_plan","text":"Implement export, then verify ordering and empty output."},
+    {"action":"assign","assigned_to":"developer","reason":"Design confirmed in pre-task review."},
+    {"action":"transition","to":"in_progress"}
+  ]
+}
+```
+
+Delegate only after the update succeeds. Each action sees the preceding changes. The plugin locks the item once and publishes the whole update atomically. A duplicate reference or same-stage transition is a no-op excluded from `operations_applied`. If `operations[2]` fails, the third action failed and **nothing** was saved. Correct the batch and retry, or submit just the valid changes if the transition needs new evidence. If the response was lost, inspect the record before retrying to avoid duplicate notes or findings.
+
+Use the returned status instead of rereading after each write. Start another call when new information arrives, such as a generated ID, specialist result or explicit approval. Make independent calls for separate IDs; never race writes to the same ID. `can_advance` is a local check, not permission to skip a review. At a handoff use one `get` with the relevant `parts` to inspect both evidence and the tree.
+
+### Available update actions
+
+The model sees only the variants for its role. Execution checks each action again. Retained built-ins and custom roles have at most list, get and the two common update actions. The previous per-action tools have been removed. Update repository prompts and tool permission rules to use these four names; a rule on `nomadworks_work_update` controls the entire tool, not individual actions.
+
+| Action inside `operations` | Who uses it | What to look for in a review |
+| --- | --- | --- |
+| `add_note`, `add_reference` | All roles | Context and repository-relative paths. Neither substitutes for verification. |
+| `update_brief`, `update_routing`, `set_criteria` | PMA, Business Analyst, Technical Architect | These roles can also create work. Only PMA or BA creates an SCR. Supply the complete active list to `set_criteria`, preserving existing IDs or they retire. |
+| `set_technical_plan` | Architect, Tech Lead | Agreed design, interfaces and constraints. |
+| `set_execution_plan`, `assign`, `transition` | PMA, Workflow Runner | Assignment does not delegate. Transitions affect only this task or subtask. Only PMA accepts, abandons or reopens. |
+| `add_report` | Developer, Tech Lead, QA Engineer | Implementation, including tests authored. |
+| `add_result` | QA Engineer, Tech Lead | Attributed findings, evidence and retests. |
+| `add_review` | UI/UX Designer | Visual judgment based on screenshots. |
+| `record_decision` | PMA, BA, Workflow Runner | Decision, reason and actual decision-maker. |
+| `transition_scr` | PMA, BA, Workflow Runner | Approval requires a reason citing the Product Owner. Runner can only mark an approved SCR implemented. |
+
+For example, QA can report both a test it authored and the result it observed in one update:
+
+```json
+{
+  "id":"TASK-042",
+  "operations":[
+    {"action":"add_report","reports":[{"summary":"Added empty export regression test."}]},
+    {"action":"add_result","reports":[{"finding":"Empty export returned []","verdict":"pass","ac_ids":["AC-1"],"evidence":"npm test: empty export passed"}]}
+  ]
+}
+```
 
 ### Following a delivery record
 
-Suppose the PO approves an export proposal, `SCR-046`. The BA might define its delivery task with `nomadworks_work_define_create`:
+Suppose the PO approves an export proposal, `SCR-046`. The BA might define its delivery task with `nomadworks_work_create`:
 
 ```json
 {
@@ -49,7 +90,7 @@ The result supplies the actual task ID, permanent path and item-local `AC-1`. Fo
 
 **Reading the tree.** Follow `children` to see each item's status, blockers, evidence roles and visual reviews. The parent's `AC-1` and a child's `AC-1` are separate requirements. A parent's `can_advance` describes only its own transition, not acceptance of the entire delivery. If the tree could not be fully inspected, `tree_read_complete` is false and `read_errors` identifies the problem; readable siblings are still shown.
 
-**Reading readiness.** Forward transitions use the same checks shown by `common_get_status`. A technical task enters review with either an implementation report or a verification result. To advance beyond verification it needs current passing coverage for every active task criterion and no unresolved findings. SCR-bound delivery also needs Tech Lead sign-off (and QA sign-off for complex full-team work). PMA judges whether the evidence supports acceptance. See [Workflow](WORKFLOW.md) for approval, correction and reopen paths.
+**Reading readiness.** Forward transitions use the same checks shown by `nomadworks_work_get`. A technical task enters review with either an implementation report or a verification result. To advance beyond verification it needs current passing coverage for every active task criterion and no unresolved findings. SCR-bound delivery also needs Tech Lead sign-off (and QA sign-off for complex full-team work). PMA judges whether the evidence supports acceptance. See [Workflow](WORKFLOW.md) for approval, correction and reopen paths.
 
 **Example: retest as shipped.** For the criterion “Run the empty-export case and record actual output,” QA can record a passing task verdict, an observed product verdict of `fail`, and the failing output. For “Fix empty export so it returns `[]`,” that same output fails the task criterion. Adding a missing test is reportable on the same task; neither the report nor an unrelated passing check satisfies that criterion.
 
@@ -105,7 +146,7 @@ The tool returns the target round. Everyone finishes the current round first. Ea
 
 Assignment records responsibility; `subagent` starts the work. When PMA launches Workflow Runner, its prompt includes a separate line such as `Task ID: SCR-046-T01`. Keep the runner session identity for follow-up. In either team mode, a root caller gets a background receipt and stays available to the user. A nested NomadWorks caller waits for the child's terminal native report. Thus the runner can launch QA and Tech Lead together after implementation, then review both findings before proceeding. Bundled specialists cannot further delegate.
 
-For task handoffs, the native completion is a notification. PMA or Workflow Runner checks `common_get_status` on the parent and reads the expected fields with `common_get` on the affected IDs. For example, QA can reply “Recorded” after saving `verification`; a detailed chat verdict without an entry does not count. Runner records its closure recommendation in the delegated task’s notes for PMA.
+For task handoffs, the native completion is a notification. PMA or Workflow Runner uses `nomadworks_work_get` with the expected fields on the parent and affected IDs. For example, QA can reply “Recorded” after saving `verification`; a detailed chat verdict without an entry does not count. Runner records its closure recommendation in the delegated task’s notes for PMA.
 
 For a blocking follow-up, continue the caller's own idle child under its original role. An interrupted or failed specialist call can return `cancelled` or `error` while its siblings continue. There is no NomadWorks timeout on the wait. Stopping the calling tool, unloading the plugin or losing its event stream can abort pending waits and request child interruption. Waits do not survive service restarts; inspect the execution state and existing work records before resuming.
 

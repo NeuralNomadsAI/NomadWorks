@@ -52,8 +52,24 @@ class Model(http.server.BaseHTTPRequestHandler):
                           any(m["role"] == "user" and f"CATALOG:{a}!" in str(m["content"]) for m in msgs)), None)
             if actor and "execute" in names:
                 self.server.direct[actor] = {n for n in names if n.startswith("nomadworks_")}
+                update = next(t["function"] for t in body["tools"] if t["function"]["name"] == "nomadworks_work_update")
+                variants = update["parameters"]["properties"]["operations"]["items"]["anyOf"]
+                self.server.actions[actor] = {v["properties"]["action"]["enum"][0] for v in variants}
                 if not any(m["role"] == "tool" for m in msgs):
                     calls = [("execute", {"code": 'return search({query:"nomadworks",limit:100}).items.map(x=>x.path).filter(p=>p.startsWith("tools.nomadworks_"))'})]
+                elif actor == "product_manager":
+                    count = sum(m["role"] == "tool" for m in msgs)
+                    if count == 1:
+                        calls = [("nomadworks_work_create", {"kind": "task", "title": "Check export",
+                                  "complexity": "tiny", "track": "investigation", "slice": "logic"})]
+                    elif count == 2:
+                        calls = [("nomadworks_work_update", {"id": "TASK-001", "operations": [
+                            {"action": "update_brief", "objective": "Reproduce export failure"},
+                            {"action": "assign", "assigned_to": "tech_lead"},
+                            {"action": "transition", "to": "blocked", "reason": "Need reproduction input"}
+                        ]})]
+                    elif count == 3:
+                        calls = [("nomadworks_work_get", {"id": "TASK-001", "parts": ["objective", "history"]})]
         elif self.server.roundtable:
             table_id = "ROUNDTABLE-001"
             if role == "pma" and n == 1:
@@ -70,7 +86,7 @@ class Model(http.server.BaseHTTPRequestHandler):
                     calls = [("nomadworks_roundtable_host", {"id": table_id, "summary": "# Export label\n\nBoth specialists reviewed the export label. Neither added a concern in round two."})]
         elif role == "pma" and n == 1:
             args = {"kind": "task", "title": "Review demo", "complexity": "complex", "track": "technical", "slice": "qa"}
-            calls = [("nomadworks_work_define_create", args)]
+            calls = [("nomadworks_work_create", args)]
         elif role == "pma" and n == 2:
             calls = [("subagent", {"agent":"workflow_runner", "description":"Review demo", "prompt":"Task ID: TASK-001\nGet QA and Tech Lead reviews."})]
         elif role == "runner" and n == 1:
@@ -136,17 +152,21 @@ def eventually(fn, description):
 
 
 def check_catalog(project, api, model):
-    common = {"work_common_" + suffix for suffix in ("list", "get", "get_status", "add_note", "add_reference")}
+    common = {"work_list", "work_get", "work_update"}
+    model.actions = {}
+    extra = {"build": set(), "developer": {"add_report"},
+             "product_manager": {"update_brief", "update_routing", "set_criteria", "set_execution_plan",
+                                 "assign", "transition", "record_decision", "transition_scr"}}
     expected = {
         "build": common,
-        "developer": common | {"work_implement_add_report", "validate"},
+        "developer": common | {"validate"},
         "product_manager": common | {"init", "validate", "roundtable", "start_discussion", "stop_discussion",
-                                     "work_define_create", "work_define_set_criteria", "work_define_update_routing",
-                                     "work_define_update_brief", "work_coordinate_assign", "work_coordinate_transition_task",
-                                     "work_coordinate_set_execution_plan", "work_decision_record", "work_scr_transition"}
+                                     "work_create"}
     }
     for agent, suffixes in expected.items():
         sid = api("session", {"agent": agent, "location": {"directory": str(project)}})["data"]["id"]
+        if agent == "product_manager":
+            pma = sid
         api(f"session/{sid}/prompt", {"text": f"CATALOG:{agent}! List the available NomadWorks tools."})
         def result():
             return next((p["state"] for m in api(f"session/{sid}/message?type=assistant")["data"]
@@ -157,8 +177,24 @@ def check_catalog(project, api, model):
         paths = json.loads(next(part["text"] for part in state["content"] if part["type"] == "text"))
         assert paths == [], (agent, "Unexpected NomadWorks tools in Code Mode", paths)
         visible = model.direct[agent]
+        assert model.actions[agent] == extra[agent] | {"add_note", "add_reference"}, (agent, model.actions)
         assert visible == {"nomadworks_" + s for s in suffixes}, (agent, sorted(visible), sorted(suffixes))
         print(f"PASS: {agent} sees {len(visible)} direct NomadWorks tools and none in Code Mode.")
+    def work_results():
+        states = {p["name"]: p["state"] for m in api(f"session/{pma}/message?type=assistant")["data"]
+                  for p in m["content"] if p["type"] == "tool" and p["name"].startswith("nomadworks_work_")}
+        for state in states.values():
+            assert state["status"] != "error", state
+        if states.get("nomadworks_work_get", {}).get("status") == "completed":
+            return {name: json.loads(next(part["text"] for part in state["content"] if part["type"] == "text"))
+                    for name, state in states.items()}
+    results = eventually(work_results, "PMA mixed update and combined read")
+    receipt = results["nomadworks_work_update"]
+    detail = results["nomadworks_work_get"]
+    assert receipt["operations_applied"] == 3 and receipt["status"] == "blocked" and receipt["blockers"], receipt
+    assert detail["objective"] == "Reproduce export failure" and detail["assigned_to"] == "tech_lead", detail
+    assert detail["history"][-1]["to"] == "blocked" and detail["tree_read_complete"], detail
+    print("PASS: PMA recorded brief, assignment and transition in one call and read status with evidence.")
 
 
 def run(tmp, model):

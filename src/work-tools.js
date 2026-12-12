@@ -1,7 +1,7 @@
 import path from "node:path";
 import { array, choice, criterionID, findingID, idField, kinds, object, routing, scrStates, taskStates, text, validator, verdict, visualVerdict, workFields } from "./work-schema.js";
 import { createWork, listWork, readWork, summary, updateWork } from "./work-artifacts.js";
-import { addVerification, coverage, replaceCriteria } from "./work-verification.js";
+import { addVerification, replaceCriteria } from "./work-verification.js";
 import { isTablePath, nextStage, syncStage, workStatus, workTreeStatus } from "./work-status.js";
 import { describeTools, readHelp } from "./tool-help.js";
 
@@ -17,11 +17,9 @@ const roles = {
   ui_ux_designer: ["visual"]
 };
 export const isWorkTool = name => name.startsWith(prefix);
-export function workGroups(agent) {
-  return ["common", ...(Object.hasOwn(roles, agent) ? roles[agent] : [])].map(group => `${prefix}${group}_*`);
-}
+const hasGroup = (agent, group) => group === "common" || (Object.hasOwn(roles, agent) && roles[agent].includes(group));
 export function canUseWorkTool(agent, name) {
-  return workGroups(agent).some(pattern => name.startsWith(pattern.slice(0, -1)));
+  return Object.hasOwn(workTools, name) && (name !== `${prefix}create` || hasGroup(agent, "define"));
 }
 
 const nextTask = {
@@ -60,83 +58,79 @@ function transition(item, { to, reason }, stamp, ctx) {
   item.history.push({ ...stamp, from, to, ...(reason ? { reason } : {}) });
 }
 
+const { actions: actionHelp, ...help } = readHelp(new URL("../src/work-tools.help.yaml", import.meta.url));
+const actions = {};
+
 function buildWorkTools() {
   const tools = {};
-  function register(suffix, properties, required, execute) {
+  function register(suffix, properties, required, execute, validationSchema) {
     const name = prefix + suffix;
     const input = object(properties, required);
-    const valid = validator.compile(input);
+    const valid = validator.compile(validationSchema ?? input);
     tools[name] = { input, execute(args, context) {
       if (!canUseWorkTool(context.agent, name)) throw new Error(`No access to ${name} for ${context.agent}.`);
       if (!valid(args)) throw new Error(validator.errorsText(valid.errors));
       return JSON.stringify(execute(args, context));
     } };
   }
-  function mutation(suffix, properties, required, edit, result) {
-    register(suffix, { id: idField, ...properties }, ["id", ...required], ({ id, ...args }, ctx) =>
-      updateWork(ctx.worktree, id, item => edit(item, args, { author: ctx.agent, at: new Date().toISOString() }, ctx), result));
+  function mutation(group, action, properties, required, edit) {
+    const input = object(properties, required);
+    actions[action] = { group, input, valid: validator.compile(input), edit };
   }
-  function append(suffix, field, properties, required) {
-    mutation(suffix, properties, required, (item, args, stamp) => { item[field].push({ ...stamp, ...args }); });
+  function append(group, action, field, properties, required) {
+    mutation(group, action, properties, required, (item, args, stamp) => { item[field].push({ ...stamp, ...args }); });
   }
-  function reportBatch(suffix, properties, required, addReport, receipt = () => ({})) {
+  function reportBatch(group, action, properties, required, addReport) {
     const reports = { ...array(object(properties, required)), minItems: 1 };
-    register(suffix, { id: idField, reports }, ["id", "reports"], ({ id, reports }, ctx) =>
-      updateWork(ctx.worktree, id, item => {
-        const stamp = { author: ctx.agent, at: new Date().toISOString() };
-        for (const [index, report] of reports.entries()) {
-          try {
-            addReport(item, report, stamp);
-          } catch (error) {
-            throw new Error(`reports[${index}]: ${error.message}`, { cause: error });
-          }
+    mutation(group, action, { reports }, ["reports"], (item, args, stamp) => {
+      for (const [index, report] of args.reports.entries()) {
+        try {
+          addReport(item, report, stamp);
+        } catch (error) {
+          throw new Error(`reports[${index}]: ${error.message}`, { cause: error });
         }
-      }, item => ({ ...summary(item), report_count: reports.length, ...receipt(item, reports.length) })));
+      }
+    });
   }
   function patch(item, args) {
     if (!Object.keys(args).length) throw new Error("Supply at least one field to update.");
     Object.assign(item, args);
   }
-  register("common_list", {
+  register("list", {
     kind: choice(...kinds), status: choice(...taskStates, ...scrStates), parent_id: idField, assigned_to: text,
     ...routing, query: text, limit: { type: "integer", minimum: 1, maximum: 100 }, cursor: idField
   }, [], (args, ctx) => listWork(ctx.worktree, args));
-  register("common_get", {
+  register("get", {
     id: idField, parts: { ...array(choice(...Object.keys(workFields), "coverage", "all")), minItems: 1, uniqueItems: true }
   }, ["id"], ({ id, parts }, ctx) => {
     const item = readWork(ctx.worktree, id);
-    if (!parts) return summary(item);
-    if (parts.includes("all")) return item;
-    return { id, ...Object.fromEntries(parts.map(key => [key, key === "coverage" ? coverage(item) : item[key] ?? null])) };
+    const details = parts?.includes("all") ? item : Object.fromEntries((parts ?? []).map(key => [key, item[key] ?? null]));
+    return { ...summary(item), ...details, ...workTreeStatus(item, ctx) };
   });
-  register("common_get_status", { id: idField }, ["id"],
-    ({ id }, ctx) => workTreeStatus(readWork(ctx.worktree, id), ctx));
-  register("define_create", {
-    kind: choice(...kinds), title: text, parent_id: idField, ...routing, objective: text, criteria: array(object({ text }))
+  register("create", {
+    kind: choice(...kinds), title: text, parent_id: idField, ...routing, objective: text, scope: text, criteria: array(object({ text }))
   }, ["kind", "title"], (args, ctx) => {
     if (args.kind === "scr" && ctx.agent === "technical_architect") throw new Error("Only PMA or BA creates SCRs.");
     return createWork(ctx.worktree, args);
   });
-  mutation("define_update_brief", { title: text, objective: text, scope: text }, [], patch);
-  mutation("define_update_routing", routing, [], (item, args) => {
+  mutation("define", "update_brief", { title: text, objective: text, scope: text }, [], patch);
+  mutation("define", "update_routing", routing, [], (item, args) => {
     if (item.kind === "scr") throw new Error("Routing applies to tasks and subtasks.");
     patch(item, args);
   });
-  mutation("define_set_criteria",
+  mutation("define", "set_criteria",
     { criteria: array(object({ id: criterionID, text }, ["text"])) }, ["criteria"],
-    (item, { criteria }) => { item.criteria = replaceCriteria(item.criteria, criteria); },
-    item => ({ ...summary(item), criteria: item.criteria }));
-  for (const [suffix, field] of [["design_set_technical_plan", "technical_plan"],
-    ["coordinate_set_execution_plan", "execution_plan"]]) {
-    mutation(suffix, { text }, ["text"], (item, args) => { item[field] = args.text; });
+    (item, { criteria }) => { item.criteria = replaceCriteria(item.criteria, criteria); });
+  for (const [group, field] of [["design", "technical_plan"], ["coordinate", "execution_plan"]]) {
+    mutation(group, `set_${field}`, { text }, ["text"], (item, args) => { item[field] = args.text; });
   }
-  mutation("coordinate_assign", { assigned_to: text, reason: text },
+  mutation("coordinate", "assign", { assigned_to: text, reason: text },
     ["assigned_to"], (item, args, stamp) => {
       item.assigned_to = args.assigned_to;
       if (args.reason) item.notes.push({ ...stamp, text: args.reason });
     });
-  append("common_add_note", "notes", { text }, ["text"]);
-  mutation("common_add_reference", {
+  append("common", "add_note", "notes", { text }, ["text"]);
+  mutation("common", "add_reference", {
     path: text, label: text
   }, ["path"], (item, args, stamp) => {
     const reference = path.posix.normalize(args.path.replaceAll("\\", "/"));
@@ -147,28 +141,82 @@ function buildWorkTools() {
     const stage = isTablePath(reference, item.id) && syncStage(item);
     item.references.push({ ...stamp, ...args, path: reference, ...(stage && { sync_stage: stage }) });
   });
-  reportBatch("implement_add_report", { summary: text, evidence: text }, ["summary"],
+  reportBatch("implement", "add_report", { summary: text, evidence: text }, ["summary"],
     (item, report, stamp) => item.implementation_reports.push({ ...stamp, ...report }));
-  reportBatch("verify_add_result",
+  reportBatch("verify", "add_result",
     { finding: text, verdict, observed_verdict: verdict, evidence: text, ac_ids: { ...array(criterionID), uniqueItems: true }, retest_of: findingID },
-    ["finding", "verdict"], addVerification,
-    (item, count) => ({ finding_ids: item.verification.slice(-count).map(f => f.id) }));
-  reportBatch("visual_add_review", { finding: text, verdict: visualVerdict, evidence: text }, ["finding", "verdict"],
+    ["finding", "verdict"], addVerification);
+  reportBatch("visual", "add_review", { finding: text, verdict: visualVerdict, evidence: text }, ["finding", "verdict"],
     (item, report, stamp) => item.visual_reviews.push({ ...stamp, ...report }));
-  append("decision_record", "decisions",
+  append("decision", "record_decision", "decisions",
     { decision: text, reason: text, decided_by: text }, ["decision", "reason", "decided_by"]);
-  mutation("coordinate_transition_task",
+  mutation("coordinate", "transition",
     { to: choice(...taskStates), reason: text }, ["to"], (item, args, stamp, ctx) => {
-      if (item.kind === "scr") throw new Error("Use the SCR transition tool.");
+      if (item.kind === "scr") throw new Error("Use transition_scr for an SCR.");
       return transition(item, args, stamp, ctx);
     });
-  mutation("scr_transition",
+  mutation("scr", "transition_scr",
     { to: choice(...scrStates), reason: text }, ["to"], (item, args, stamp) => {
       if (item.kind !== "scr") throw new Error("Expected an SCR.");
       if (stamp.author === "workflow_runner" && args.to !== "implemented") throw new Error("Runner may only mark an SCR implemented.");
       return transition(item, args, stamp);
     });
-  return tools;
+  const variants = Object.entries(describeTools(actions, actionHelp)).map(([action, { input, description }]) =>
+    object({ action: { ...choice(action), description }, ...input.properties }, ["action", ...input.required]));
+  // Validate the envelope here, then dispatch by action for a precise error
+  // instead of listing mismatches against every unrelated union variant.
+  const envelope = { id: idField, operations: { type: "array", minItems: 1 } };
+  register("update", { ...envelope, operations: { ...envelope.operations, items: { anyOf: variants } } },
+    ["id", "operations"], update, object(envelope));
+  return describeTools(tools, help);
 }
 
-export const workTools = describeTools(buildWorkTools(), readHelp(new URL("../src/work-tools.help.yaml", import.meta.url)));
+function update({ id, operations }, ctx) {
+  let receipt;
+  return updateWork(ctx.worktree, id, item => {
+    const stamp = { author: ctx.agent, at: new Date().toISOString() };
+    const firstFinding = item.verification.length;
+    let applied = 0, reports = 0;
+    for (const [index, operation] of operations.entries()) {
+      const { action, ...args } = operation ?? {};
+      try {
+        if (typeof action !== "string" || !Object.hasOwn(actions, action)) throw new Error("Unknown update action.");
+        const { group, valid, edit } = actions[action];
+        if (!hasGroup(ctx.agent, group)) throw new Error(`No access to ${action} for ${ctx.agent}.`);
+        if (!valid(args)) {
+          const extra = valid.errors.find(e => e.keyword === "additionalProperties");
+          throw new Error(extra ? `Unexpected field ${extra.params.additionalProperty} at ${extra.instancePath || "operation"}.`
+            : validator.errorsText(valid.errors));
+        }
+        if (edit(item, args, stamp, ctx) !== false) applied++;
+        reports += args.reports?.length ?? 0;
+      } catch (error) {
+        throw new Error(`${id} operations[${index}] (${action}): ${error.message} No changes saved.`, { cause: error });
+      }
+    }
+    // Compute the response while rollback is still possible, before publication.
+    receipt = { ...summary(item), ...workStatus(item, ctx), operations_applied: applied };
+    if (reports) receipt.report_count = reports;
+    if (item.verification.length > firstFinding) receipt.finding_ids = item.verification.slice(firstFinding).map(f => f.id);
+    if (operations.some(op => op.action === "set_criteria")) receipt.criteria = item.criteria;
+    return applied > 0;
+  }, () => receipt);
+}
+
+export const workTools = buildWorkTools();
+
+// Never mutate the shared tool definition: different roles can run concurrently.
+export function updateInputFor(agent) {
+  const input = structuredClone(workTools.nomadworks_work_update.input);
+  const items = input.properties.operations.items;
+  items.anyOf = items.anyOf.filter(({ properties }) => {
+    const [action] = properties.action.enum;
+    if (!hasGroup(agent, actions[action].group)) return false;
+    if (agent === "workflow_runner") {
+      if (action === "transition_scr") properties.to.enum = ["implemented"];
+      if (action === "transition") properties.to.enum = taskStates.filter(s => !["done", "abandoned"].includes(s));
+    }
+    return true;
+  });
+  return input;
+}

@@ -212,7 +212,7 @@ test("bound tables validate the exact work before launch and resume a failed lin
     summaryPath: `nomadworks/tasks/${task.id}/discussions/roundtables/${id}.md` });
   expect(readWork(f.dir, task.id).references).toEqual([]);
   await expect(table.start({ action: "resume", resume_id: id, work_id: task.id }, call)).rejects.toThrow(/only resume_id/);
-  workTools.nomadworks_work_coordinate_transition_task.execute({ id: task.id, to: "pre_task_sync" }, { agent: "product_manager", worktree: f.dir });
+  workTools.nomadworks_work_update.execute({ id: task.id, operations: [{ action: "transition", to: "pre_task_sync" }] }, { agent: "product_manager", worktree: f.dir });
   await table.hostStep({ id }, hostCall);
   const lock = path.join(f.dir, `${task.path}.lock`);
   fs.writeFileSync(lock, "");

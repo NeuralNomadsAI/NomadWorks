@@ -12,7 +12,7 @@ import { readWork, updateWork } from "./work-artifacts.js";
 import { directory, discussionDir, publishedSummaries, workPath } from "./work-layout.js";
 import { specialistBarrier, specialistRoles } from "./specialists.js";
 import { roundtables } from "./roundtable.js";
-import { canUseWorkTool, isWorkTool, workGroups, workTools } from "./work-tools.js";
+import { canUseWorkTool, isWorkTool, updateInputFor, workTools } from "./work-tools.js";
 import { Plugin } from "@opencode/plugin";
 import { nomadworks_validate_logic } from "./validate_logic.js";
 import { describeTools, readHelp } from "./tool-help.js";
@@ -1332,7 +1332,8 @@ async function setupNomadWorks(ctx) {
         const defaults = repoCfg.defaults || {};
         const settings = { ...defaults, ...data, ...agentOverride };
         const mode = agentOverride.mode || data.mode || "subagent";
-        const agentTools = { ...Object.fromEntries(workGroups(id).map(pattern => [pattern, true])), ...data.tools, ...agentOverride.tools };
+        const workAccess = Object.keys(workTools).filter(name => canUseWorkTool(id, name));
+        const agentTools = { ...Object.fromEntries(workAccess.map(name => [name, true])), ...data.tools, ...agentOverride.tools };
         for (const name of agentOverride.tools_add || []) agentTools[name] = true;
         for (const name of agentOverride.tools_remove || []) delete agentTools[name];
         const permissions = [
@@ -1400,6 +1401,8 @@ ${YAML.stringify(dumpConfig).trim()}
     for (const name of Object.keys(event.tools)) {
       if (outsideRole(event.agent, name) || (isWorkTool(name) && repoCfg.enabled !== true)) delete event.tools[name];
     }
+    const update = event.tools.nomadworks_work_update;
+    if (update) event.tools.nomadworks_work_update = { ...update, input: updateInputFor(event.agent) };
     if (repoCfg.enabled && agentSnapshot[event.agent] && event.tools.subagent) {
       const audience = specialistRoles.includes(event.agent) ? "specialist" : "coordinator";
       event.tools.subagent.description += `\n${delegationHelp[audience]}`;

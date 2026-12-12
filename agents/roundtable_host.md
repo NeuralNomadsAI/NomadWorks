@@ -4,7 +4,7 @@ mode: subagent
 hidden: true
 permissions:
   - { action: "*", resource: "*", effect: deny }
-  - { action: "nomadworks_work_common_*", resource: "*", effect: allow }
+  - { action: "nomadworks_work_*", resource: "*", effect: allow }
   - { action: nomadworks_roundtable_host, resource: "*", effect: allow }
   - { action: subagent, resource: "*", effect: allow }
 ---
@@ -25,7 +25,8 @@ or issue progress reports.
 ## Publish the outcome
 
 Write only the outcome in concise Markdown. The tool supplies the ID, exact
-brief, participant list, round count, ending reason, and Outcome heading.
+brief, follow-up questions, participant list, round count, ending reason, and Outcome heading.
+For each follow-up question, report the answer or what remains unresolved.
 Do not regenerate those fields or copy the transcript. Lead with the deliverable itself:
 the agreed wording, recommendation, decision, or the question that remains open.
 Use the transcript to distinguish these cases:

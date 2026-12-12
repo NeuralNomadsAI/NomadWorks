@@ -74,7 +74,7 @@ export function createWork(root, args) {
   const id = prefix + String(highest + 1n).padStart(parent ? 2 : 3, "0");
   const item = {
     schema_version: 2, id, kind, parent_id, title, status: kind === "scr" ? "proposed" : "todo",
-    assigned_to: null, objective: args.objective ?? "", scope: "", criteria: replaceCriteria([], args.criteria ?? []),
+    assigned_to: null, objective: args.objective ?? "", scope: args.scope ?? "", criteria: replaceCriteria([], args.criteria ?? []),
     technical_plan: "", execution_plan: "", notes: [], references: [], implementation_reports: [],
     verification: [], visual_reviews: [], decisions: [], history: []
   };

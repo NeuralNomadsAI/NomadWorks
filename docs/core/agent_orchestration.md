@@ -26,7 +26,7 @@ A work item's sync reference points to the published summary. If interrupted, re
 #### Phase 1: Negotiation & Definition (Human-Centric)
 0.  **Requirement Discovery:** User (PO) discusses high-level goals with the PMA and Tech Lead.
 1.  **Pre-Spec-Change Sync:** PMA or BA prepares the draft SCR. PMA convenes BA and Tech Lead to agree on proposed behavior and acceptance criteria, then identifies open decisions for the PO.
-2.  **Review and approval:** Tech Lead contributes findings in the roundtable or with `nomadworks_work_common_add_note`. PMA or BA revises the proposal with `nomadworks_work_define_update_brief` and `nomadworks_work_define_set_criteria`, then uses `nomadworks_work_scr_transition` to request review. Only after the PO approves does PMA or BA transition the SCR to `approved`, citing the approval in the reason.
+2.  **Review and approval:** Tech Lead contributes findings in the roundtable or with `add_note`. PMA or BA can batch `update_brief`, `set_criteria` and `transition_scr` to `review` in one `nomadworks_work_update`. Only after the PO approves does PMA or BA transition the SCR to `approved`, citing the approval in the reason.
 3.  **The Truth Anchor:** Once approved, the SCR file serves as the definitive source of truth for the change.
 
 #### Phase 2: Delegated Implementation (Agent-Centric)
@@ -61,7 +61,7 @@ A work item's sync reference points to the published summary. If interrupted, re
 
 - PMA should gather enough delivery context to take eligible work autonomously instead of asking the PO for each workflow step.
 - Once autonomous delivery is approved or explicitly requested, PMA may make routine PO-proxy execution decisions when repository precedent is clear and the decision does not change core product behavior, core documentation truth, scope, constraints, or acceptance criteria.
-- PMA and Workflow Runner must record routine PO-proxy decisions with `nomadworks_work_decision_record` and report them to the PO after implementation.
+- PMA and Workflow Runner must record routine PO-proxy decisions with `record_decision` and report them to the PO after implementation.
 - PMA must stop for core PO decisions, including product behavior, scope, acceptance criteria, core documentation truth, security/privacy/payment/auth/compliance, destructive actions, new external dependencies, and high-risk deployment/release choices.
 
 ### 5. Blocker Management

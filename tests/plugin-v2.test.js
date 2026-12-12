@@ -147,7 +147,7 @@ test.each(["mini", "full"])("init reloads the catalogs for %s mode", async mode 
     expect(f.agents.get("product_manager").permissions).toContainEqual(allow("subagent"));
     expect(f.agents.get("workflow_runner").permissions).not.toContainEqual(allow("subagent"));
   }
-  expect(f.tools.has("nomadworks_work_common_get")).toBe(true);
+  expect(f.tools.has("nomadworks_work_get")).toBe(true);
   expect(fs.existsSync(path.join(f.directory, "tasks/current.md"))).toBe(false);
   f.cleanup();
   expect(f.subscriptionSignal.aborted).toBe(true);
@@ -159,10 +159,10 @@ test("bundled specialist prompts only name work tools available to that role", a
     const prompt = f.agents.get(role).system;
     const event = { agent: role, tools: Object.fromEntries([...f.tools.keys()].map(name => [name, {}])) };
     f.hooks["session.context"](event);
-    const namedTools = prompt.match(/\bnomadworks_work_[a-z]+_[a-z_]+\b/g) ?? [];
+    const namedTools = prompt.match(/\bnomadworks_work_[a-z_]+\b/g) ?? [];
     for (const name of namedTools) expect(event.tools).toHaveProperty(name);
     if (role === "roundtable_host") expect(namedTools).toEqual([]);
-    else expect(namedTools).toContain("nomadworks_work_common_get");
+    else expect(namedTools).toContain("nomadworks_work_get");
   }
 });
 
@@ -186,7 +186,7 @@ test("init preserves existing ignore rules and keeps only runtime and evidence o
 
 test.each(["start", "stop", "reopen"])("publishes an owned discussion with the same ID and a work reference (bind at %s)", async when => {
   const f = await fixture("full");
-  const owner = JSON.parse((await f.execute("nomadworks_work_define_create", { kind: "scr", title: "Export" })).content);
+  const owner = JSON.parse((await f.execute("nomadworks_work_create", { kind: "scr", title: "Export" })).content);
   const id = "DISCUSSION-001";
   const filename = `${id}-export.md`;
   const original = path.join(f.directory, "nomadworks/discussions/product-owner", filename);
@@ -205,7 +205,7 @@ test.each(["start", "stop", "reopen"])("publishes an owned discussion with the s
   expect(f.messages.get("child-1")[0].text).toContain(`[${owner.id}](../../scr.yaml)`);
   fs.writeFileSync(target, `Agreed. See [${owner.id}](../../scr.yaml).`);
   await f.emit("session.execution.succeeded", { sessionID: "child-1" });
-  const item = JSON.parse((await f.execute("nomadworks_work_common_get", { id: owner.id, parts: ["references"] })).content);
+  const item = JSON.parse((await f.execute("nomadworks_work_get", { id: owner.id, parts: ["references"] })).content);
   expect(item.references.map(ref => ref.path)).toEqual([relative]);
   if (when === "reopen") expect(fs.readFileSync(original, "utf8")).toContain(path.relative(path.dirname(original), target));
   const reopened = await f.execute("nomadworks_start_discussion", { existing_discussion_id: id, previous_message_count: 0 });
@@ -236,7 +236,8 @@ test("npm package registers the canonical help for every tool and every input pr
       expect(fs.readFileSync(path.join(installed, "src", file), "utf8")).toBe(canonical);
       Object.assign(help, YAML.parse(canonical));
     }
-    expect([...f.tools.keys()].sort()).toEqual(Object.keys(help).sort());
+    const { actions, ...toolHelp } = help;
+    expect([...f.tools.keys()].sort()).toEqual(Object.keys(toolHelp).sort());
     function parameterHelp(schema, prefix = "") {
       const parameters = {};
       for (const [key, property] of Object.entries(schema.properties)) {
@@ -250,28 +251,34 @@ test("npm package registers the canonical help for every tool and every input pr
       expect(tool.description).toBe(help[name].description);
       expect(parameterHelp(tool.input)).toEqual(help[name].parameters ?? {});
     }
+    const variants = f.tools.get("nomadworks_work_update").input.properties.operations.items.anyOf;
+    expect(variants).toHaveLength(Object.keys(actions).length);
+    for (const variant of variants) {
+      const { action, ...parameters } = parameterHelp(variant);
+      expect(actions[variant.properties.action.enum[0]]).toEqual({ description: action, parameters });
+    }
     for (const [agent, audience] of [["product_manager", "coordinator"], ["qa_engineer", "specialist"]]) {
       const event = { agent, tools: Object.fromEntries(f.tools) };
       event.tools.subagent = { description: "Native delegation." };
       f.hooks["session.context"](event);
       expect(event.tools.subagent.description).toBe(`Native delegation.\n${help.subagent[audience]}`);
-      expect(event.tools.nomadworks_work_common_get_status.description).toBe(help.nomadworks_work_common_get_status.description);
+      expect(event.tools.nomadworks_work_get.description).toBe(help.nomadworks_work_get.description);
     }
   } finally {
     fs.rmSync(scratch, { recursive: true, force: true });
   }
 });
 
-test("group prefixes filter the model catalog and are enforced at execution", async () => {
+test("role-specific update schemas and execution enforce the same action boundaries", async () => {
   const f = await fixture("full");
   const prefix = "nomadworks_work_";
   const tools = Object.fromEntries([...f.tools.keys()].map(name => [name, {}]));
   const groups = {
-    common: ["list", "get", "get_status", "add_note", "add_reference"],
-    define: ["create", "update_brief", "set_criteria", "update_routing"],
-    coordinate: ["assign", "set_execution_plan", "transition_task"],
+    common: ["add_note", "add_reference"],
+    define: ["update_brief", "set_criteria", "update_routing"],
+    coordinate: ["assign", "set_execution_plan", "transition"],
     design: ["set_technical_plan"], implement: ["add_report"], verify: ["add_result"],
-    visual: ["add_review"], decision: ["record"], scr: ["transition"]
+    visual: ["add_review"], decision: ["record_decision"], scr: ["transition_scr"]
   };
   const roles = {
     product_manager: ["define", "coordinate", "decision", "scr"],
@@ -281,33 +288,42 @@ test("group prefixes filter the model catalog and are enforced at execution", as
     developer: ["implement"], qa_engineer: ["implement", "verify"], ui_ux_designer: ["visual"],
     roundtable_host: [], custom_agent: []
   };
-  const namesFor = group => groups[group].map(suffix => `${prefix}${group}_${suffix}`);
   const all = Object.keys(tools).filter(name => name.startsWith(prefix));
-  expect(all.sort()).toEqual(Object.keys(groups).flatMap(namesFor).sort());
+  expect(all.sort()).toEqual(["create", "get", "list", "update"].map(name => prefix + name));
+  const { id } = JSON.parse((await f.execute(prefix + "create", { kind: "task", title: "Check access",
+    track: "technical", complexity: "tiny", slice: "qa" })).content);
   for (const [agent, extraGroups] of Object.entries(roles)) {
-    const allowed = ["common", ...extraGroups].flatMap(namesFor);
+    const allowed = all.filter(name => name !== prefix + "create" || extraGroups.includes("define"));
     const event = { agent, tools: { ...tools } };
     f.hooks["session.context"](event);
     expect(Object.keys(event.tools).filter(name => name.startsWith(prefix)).sort()).toEqual(allowed.sort());
     f.sessions.set(agent, { agent, location: { directory: f.directory } });
+    const variants = event.tools[prefix + "update"].input.properties.operations.items.anyOf;
+    const actions = ["common", ...extraGroups].flatMap(group => groups[group]);
+    expect(variants.map(v => v.properties.action.enum[0]).sort()).toEqual(actions.sort());
+    for (const action of Object.values(groups).flat().filter(name => !actions.includes(name))) {
+      await expect(f.execute(prefix + "update", { id, operations: [{ action }] }, agent)).rejects.toThrow(/No access/);
+    }
     for (const denied of all.filter(name => !allowed.includes(name))) {
       await expect(f.execute(denied, {}, agent)).rejects.toThrow(`No access to ${denied} for ${agent}`);
     }
   }
   const args = { kind: "scr", title: "Export history" };
-  await expect(f.execute(prefix + "define_create", args, "technical_architect")).rejects.toThrow(/Only PMA or BA/);
-  const scr = JSON.parse((await f.execute(prefix + "define_create", args, "business_analyst")).content);
+  await expect(f.execute(prefix + "create", args, "technical_architect")).rejects.toThrow(/Only PMA or BA/);
+  const scr = JSON.parse((await f.execute(prefix + "create", args, "business_analyst")).content);
   expect(scr.path).toBe("nomadworks/scrs/SCR-001/scr.yaml");
-  const task = JSON.parse((await f.execute(prefix + "define_create", { kind: "task", title: "Write CSV", parent_id: scr.id,
+  const task = JSON.parse((await f.execute(prefix + "create", { kind: "task", title: "Write CSV", parent_id: scr.id,
     complexity: "standard", track: "technical", slice: "logic" }, "technical_architect")).content);
   expect(task.id).toBe("SCR-001-T01");
-  await f.execute(prefix + "common_add_reference", { id: task.id, path: "nomadworks/discussions/roundtables/ROUNDTABLE-001.md" });
-  expect((await f.execute(prefix + "common_get", { id: task.id, parts: ["references"] })).content).toContain("ROUNDTABLE-001");
+  await f.execute(prefix + "update", { id: task.id, operations: [
+    { action: "add_reference", path: "nomadworks/discussions/roundtables/ROUNDTABLE-001.md" }
+  ] });
+  expect((await f.execute(prefix + "get", { id: task.id, parts: ["references"] })).content).toContain("ROUNDTABLE-001");
 });
 
 test("NomadWorks tools are direct-only, and work tools reject invalid input or a mismatched checkout", async () => {
   const f = await fixture("full");
-  const name = "nomadworks_work_common_get";
+  const name = "nomadworks_work_get";
   for (const [id, tool] of f.tools) {
     if (id.startsWith("nomadworks_")) expect(tool.options.codemode).toBe(false);
   }
@@ -335,16 +351,15 @@ test.each(["product_manager", "workflow_runner"])("%s advances a QA handoff only
   f.sessions.set("runner", { id: "runner", agent: "workflow_runner", parentID: "pma", location });
   const work = async (tool, args, session = parent) =>
     JSON.parse((await f.execute(`nomadworks_work_${tool}`, args, session)).content);
-  const { id, path: record } = await work("define_create", { kind: "task", title: "Retest export",
+  const { id, path: record } = await work("create", { kind: "task", title: "Retest export",
     objective: "Verify empty export", complexity: "standard", track: "technical", slice: "qa",
     criteria: [{ text: "Empty export returns []" }] }, "pma");
-  const move = to => work("coordinate_transition_task", { id, to });
+  const move = to => work("update", { id, operations: [{ action: "transition", to }] });
   await move("pre_task_sync");
   const sync = `${path.posix.dirname(record)}/discussions/roundtables/ROUNDTABLE-001.md`;
   fs.mkdirSync(path.join(f.directory, path.dirname(sync)), { recursive: true });
   fs.writeFileSync(path.join(f.directory, sync), "Check the empty list.");
-  await work("common_add_reference", { id, path: sync });
-  await move("ready");
+  await work("update", { id, operations: [{ action: "add_reference", path: sync }, { action: "transition", to: "ready" }] });
   await move("in_progress");
 
   async function qaRound(reply, recordFinding) {
@@ -353,23 +368,23 @@ test.each(["product_manager", "workflow_runner"])("%s advances a QA handoff only
       prompt: `Record verification for ${id}, AC-1.` }, { agent: caller, sessionID: parent,
       signal: new AbortController().signal, progress: ({ sessionID }) => announced.resolve(sessionID) });
     const child = await announced.promise;
-    if (recordFinding) await work("verify_add_result", { id, reports: [
+    if (recordFinding) await work("update", { id, operations: [{ action: "add_result", reports: [
       { finding: "Empty export returned []", verdict: "pass", ac_ids: ["AC-1"], evidence: "Observed [] on stdout" }
-    ] }, child);
+    ] }] }, child);
     await f.emit("session.inbox.enqueued", { sessionID: parent, item: { type: "synthetic", payload: {
       metadata: { source: "subagent", childID: child, state: "completed" },
       text: `<subagent sessionID="${child}" state="completed">\n${reply}\n</subagent>`
     } } });
     await launch;
     expect(f.messages.get(child)[0].text).toBe(`Record verification for ${id}, AC-1.\nDo not delegate or leave background work running.`);
-    return work("common_get", { id, parts: ["verification"] });
+    return work("get", { id, parts: ["verification"] });
   }
 
   expect((await qaRound("All tests passed, AC-1 verified.", false)).verification).toEqual([]);
   await expect(move("in_verification")).rejects.toThrow(/record an implementation report or a verification result/i);
   expect((await qaRound("Recorded.", true)).verification).toMatchObject([{ author: "qa_engineer", verdict: "pass" }]);
   await move("in_verification");
-  expect(await work("common_get_status", { id })).toMatchObject({ tree_read_complete: true, can_advance: true,
+  expect(await work("get", { id })).toMatchObject({ tree_read_complete: true, can_advance: true,
     coverage: [{ id: "AC-1", reviewers: { qa_engineer: { verdict: "pass" } } }] });
   await move("post_task_sync");
 });

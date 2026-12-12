@@ -36,11 +36,12 @@ Refer to `docs/core/agent_orchestration.md` for the full strategy. Key highlight
 
 ## 4.1 Task Model
 
-Read your assignment with `nomadworks_work_common_get`. Call the work tools advertised for your role directly. Never edit work YAML or keep a separate registry.
+Use direct work tools, never edit work YAML or keep a separate registry. Names like `add_note` in role instructions are `action` values inside `nomadworks_work_update`, not separate tools.
 
-Use a batch input when available. Wait for each prerequisite and use its returned IDs for dependent calls; parallelize only independent calls. Check each result; do not replay successful writes, guess approvals, or read an item back solely to confirm a write.
-
-Check `nomadworks_work_common_get_status` before a handoff. Resolve blockers and judge the evidence; a clear tool check is not approval. Associate each workflow sync with the work it informs.
+1. Find existing work with `nomadworks_work_list` if the ID is unknown. Read an assignment with `nomadworks_work_get` using `{"id":"TASK-042","parts":["all"]}` (substitute the real ID). Every get includes status, blockers, coverage and descendant status. Inspect the expected authors' entries, not just chat replies.
+2. **One update per ID per decision point.** Send all currently known changes in one `nomadworks_work_update` call: `{"id":"TASK-042","operations":[{"action":"add_note","text":"Confirmed export behavior"},{"action":"add_reference","path":"docs/export.md"}]}`. Use the actions shown for your role. Combine formal reports, evidence and handoff details where applicable. Put prerequisites first. Wait for real approvals, new IDs or specialist results before dependent changes. Parallelize independent items only.
+3. Use the returned local status, blockers and next action. Do not read back just to confirm. A rejected operation rolls back the entire batch; fix the indexed error before resubmitting. If delivery is uncertain, inspect the record before retrying. Never replay successful appends.
+4. Before handoff, check fresh evidence and the relevant tree (`tree_read_complete`, `read_errors`, `children`). A clear check is not approval. Associate each workflow sync with the work it informs.
 
 The full lifecycle, routing rules, and pre-sync specialist defaults are documented in `docs/core/task_model.md`.
 

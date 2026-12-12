@@ -106,13 +106,22 @@ Together, these agents act as a coordinated delivery team rather than a loose se
 NomadWorks provides these plugin tools:
 
 - `nomadworks_init`
-- Role-filtered `nomadworks_work_*` tools for YAML SCRs, tasks and subtasks
+- `nomadworks_work_list` — find work in this checkout
+- `nomadworks_work_get` — inspect details, blockers, coverage and descendant status together
+- `nomadworks_work_create` — define a new SCR, task or subtask if your role permits
+- `nomadworks_work_update` — apply an ordered batch of role-specific actions to one ID
 - `nomadworks_validate`
 - `nomadworks_start_discussion`
 - `nomadworks_stop_discussion`
 - `nomadworks_roundtable` (standalone, asynchronous specialist discussion)
 
-See [Plugin Tools](docs/guides/TOOLS.md) for the calling instructions supplied to agents and an example delivery workflow.
+Batch the changes you can make now. For example, PMA can hand off a ready task with one `nomadworks_work_update`:
+
+```json
+{"id":"TASK-042","operations":[{"action":"assign","assigned_to":"developer"},{"action":"transition","to":"in_progress"}]}
+```
+
+If either action fails, neither change is saved. On success, use the returned status and next action, then delegate separately. See [Plugin Tools](docs/guides/TOOLS.md) for examples, role permissions and recovery. When upgrading, replace references to the old per-action tools in custom prompts and permission rules.
 
 ## Task Model
 
@@ -135,10 +144,10 @@ NomadWorks also supports tracked discussion handoffs between `product_manager`, 
 
 When a tracked discussion leads to a task, SCR, or feature specification, link the resulting file back to the discussion summary and the summary forward to the outcome. For handoffs that need an assigned task:
 
-- PMA or BA creates the task with `nomadworks_work_define_create`, or updates the existing ID with `nomadworks_work_define_update_brief`
-- the author records the reasoning with `nomadworks_work_common_add_note` and links the summary with `nomadworks_work_common_add_reference`
-- PMA assigns the next owner with `nomadworks_work_coordinate_assign` and delegates by ID
-- use `nomadworks_work_common_list` to find outstanding work
+- PMA or BA creates the task with `nomadworks_work_create`, or updates the existing ID with `update_brief`
+- the author records the reasoning with `add_note` and links the summary with `add_reference`
+- PMA assigns the next owner with `assign` and delegates by ID
+- use `nomadworks_work_list` to find outstanding work
 
 This keeps product and technical discussions durable, visible, and easy to hand over between agents instead of losing them in chat history.
 

@@ -154,4 +154,4 @@ When locating documentation:
 2. Check `docs/domains/` for the relevant product area.
 3. Check `docs/features/` for the exact capability.
 4. Check `docs/architecture/` for technical design.
-5. Check the SCR history for the original proposal, approval, or implementation status. Find the ID with `nomadworks_work_common_list` and read it with `nomadworks_work_common_get`.
+5. Check the SCR history for the original proposal, approval, or implementation status. Find the ID with `nomadworks_work_list` and read it with `nomadworks_work_get`.

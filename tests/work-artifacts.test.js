@@ -18,17 +18,66 @@ beforeEach(() => {
 afterEach(() => fs.rmSync(root, { recursive: true, force: true }));
 
 function call(name, args, agent = "product_manager", teamMode = "full") {
-  return JSON.parse(workTools[`nomadworks_work_${name}`].execute(args, { agent, worktree: dir, teamMode }));
+  const tool = workTools[`nomadworks_work_${name}`];
+  if (!tool) {
+    const { id, ...fields } = args;
+    return call("update", { id, operations: [{ action: name, ...fields }] }, agent, teamMode);
+  }
+  return JSON.parse(tool.execute(args, { agent, worktree: dir, teamMode }));
 }
 const task = { kind: "task", title: "Export", complexity: "standard", track: "technical", slice: "logic" };
-const create = args => call("define_create", args);
+const create = args => call("create", args);
+
+test("one ordered update can satisfy a gate, advance and return the resulting handoff", () => {
+  const { id, path: file } = create({ ...task, scope: "CSV only" });
+  const reference = `${path.posix.dirname(file)}/discussions/roundtables/ROUNDTABLE-001.md`;
+  fs.mkdirSync(path.dirname(path.join(dir, reference)), { recursive: true });
+  fs.writeFileSync(path.join(dir, reference), "Reviewed.");
+  const operations = [
+    { action: "transition", to: "pre_task_sync" },
+    { action: "add_reference", path: reference },
+    { action: "update_brief", objective: "Export all rows" },
+    { action: "set_criteria", criteria: [{ text: "Rows stay in order" }] },
+    { action: "set_execution_plan", text: "Implement then verify" },
+    { action: "assign", assigned_to: "developer", reason: "Ready for export" },
+    { action: "transition", to: "ready" }
+  ];
+  expect(call("update", { id, operations })).toMatchObject({
+    operations_applied: 7, status: "ready", assigned_to: "developer", blockers: [],
+    next_stage: "in_progress", can_advance: true, criteria: [{ id: "AC-1" }]
+  });
+  expect(call("get", { id, parts: ["scope", "notes", "history"] })).toMatchObject({
+    scope: "CSV only", tree_read_complete: true, coverage: [{ id: "AC-1" }], status: "ready",
+    notes: [{ text: "Ready for export" }], history: [{ to: "pre_task_sync" }, { to: "ready" }]
+  });
+});
+
+test("a failed action rolls back mixed edits, including earlier transitions and verification IDs", () => {
+  const { id, path: file } = create(task);
+  const original = fs.readFileSync(path.join(dir, file), "utf8");
+  const note = { action: "add_note", text: "Testing" };
+  const result = { action: "add_result", reports: [{ finding: "Checked", verdict: "pass" }] };
+  const advance = { action: "transition", to: "pre_task_sync" };
+  for (const [agent, operations, error] of [
+    ["product_manager", [advance, { action: "transition", to: "ready" }], /operations\[1\].*objective/],
+    ["qa_engineer", [result, advance], /operations\[1\].*No access/],
+    ["developer", [note, { ...note, author: "qa_engineer" }], /operations\[1\].*Unexpected field author/],
+    ["product_manager", [note, { action: "unknown" }], /operations\[1\].*Unknown/],
+    ["product_manager", [], /fewer than 1/]
+  ]) {
+    expect(() => call("update", { id, operations }, agent)).toThrow(error);
+    expect(fs.readFileSync(path.join(dir, file), "utf8")).toBe(original);
+  }
+  expect(call("update", { id, operations: [note, result, { action: "add_report", reports: [{ summary: "Test added" }] }] }, "qa_engineer"))
+    .toMatchObject({ operations_applied: 3, finding_ids: ["F-1"], report_count: 2 });
+});
 
 test.each([
-  ["implement_add_report", "qa_engineer", "implementation_reports",
+  ["add_report", "qa_engineer", "implementation_reports",
     [{ summary: "Added empty-input test", evidence: "empty.log" }, { summary: "Added escaping test" }]],
-  ["visual_add_review", "ui_ux_designer", "visual_reviews",
+  ["add_review", "ui_ux_designer", "visual_reviews",
     [{ finding: "Heading fits", verdict: "good" }, { finding: "Empty state clipped", verdict: "needs_fix_now", evidence: "empty.png" }]],
-  ["verify_add_result", "tech_lead", "verification",
+  ["add_result", "tech_lead", "verification",
     [{ finding: "Empty case recorded", ac_ids: ["AC-1"], verdict: "pass", observed_verdict: "fail" },
       { finding: "Separate issue", verdict: "unverified", evidence: "issue.log" }]]
 ])("%s accepts an ordered batch and rejects malformed submissions without writing", (name, agent, field, reports) => {
@@ -53,7 +102,7 @@ test.each([
 
 test("a late invalid retest rolls back earlier batch entries and does not consume finding IDs", () => {
   const { id, path: relative } = create({ ...task, criteria: [{ text: "Export CSV" }] });
-  const verify = reports => call("verify_add_result", { id, reports }, "qa_engineer");
+  const verify = reports => call("add_result", { id, reports }, "qa_engineer");
   verify([{ finding: "Missing row", ac_ids: ["AC-1"], verdict: "fail" }]);
   const fixed = { finding: "Row present", retest_of: "F-1", verdict: "pass" };
   const file = path.join(dir, relative);
@@ -61,7 +110,7 @@ test("a late invalid retest rolls back earlier batch entries and does not consum
   expect(() => verify([fixed, fixed])).toThrow(/reports\[1\].*latest finding/);
   expect(fs.readFileSync(file, "utf8")).toBe(before);
   expect(verify([fixed, { finding: "Unicode intact", verdict: "pass" }]).finding_ids).toEqual(["F-2", "F-3"]);
-  const status = call("common_get_status", { id });
+  const status = call("get", { id });
   expect(status.outstanding_findings).toEqual([]);
   expect(status.coverage[0].reviewers.qa_engineer).toMatchObject({ finding_id: "F-2", verdict: "pass" });
 });
@@ -71,50 +120,50 @@ function publishSync(id, number) {
   const relative = `${discussionDir("roundtables", id)}/ROUNDTABLE-00${number}.md`;
   fs.mkdirSync(path.dirname(path.join(dir, relative)), { recursive: true });
   fs.writeFileSync(path.join(dir, relative), "Reviewed");
-  call("common_add_reference", { id, path: relative });
+  call("add_reference", { id, path: relative });
 }
 
 test.each([false, true])("QA can complete a standalone technical retest with a failed product observation (authored tests: %s)", wroteTests => {
   const { id } = create({ ...task, slice: "qa", complexity: "complex", objective: "Retest the released CLI",
     criteria: [{ text: "Record output for an empty list" }] });
-  const advance = to => call("coordinate_transition_task", { id, to });
+  const advance = to => call("transition", { id, to });
   advance("pre_task_sync");
   publishSync(id, 1);
   advance("ready"); // no SCR and no implementation design required
   advance("in_progress");
   expect(() => advance("in_verification")).toThrow(/implementation report or a verification result/);
   if (wroteTests) {
-    call("implement_add_report", { id, reports: [{ summary: "Added an empty-input regression test" }] }, "qa_engineer");
+    call("add_report", { id, reports: [{ summary: "Added an empty-input regression test" }] }, "qa_engineer");
     advance("in_verification"); // a report is enough to review but not to accept
     expect(() => advance("post_task_sync")).toThrow(/AC-1/);
   }
-  call("verify_add_result", { id, reports: [{ ac_ids: ["AC-1"], finding: "Expected []; observed null", evidence: "empty-input.log",
+  call("add_result", { id, reports: [{ ac_ids: ["AC-1"], finding: "Expected []; observed null", evidence: "empty-input.log",
     verdict: "pass", observed_verdict: "fail" }] }, "qa_engineer");
   if (!wroteTests) advance("in_verification");
-  const state = call("common_get_status", { id });
+  const state = call("get", { id });
   expect(state.coverage[0].reviewers.qa_engineer).toMatchObject({ verdict: "pass", observed_verdict: "fail" });
   advance("post_task_sync");
   publishSync(id, 2);
   advance("awaiting_acceptance");
-  expect(() => call("coordinate_transition_task", { id, to: "done" }, "qa_engineer")).toThrow(/No access/);
+  expect(() => call("transition", { id, to: "done" }, "qa_engineer")).toThrow(/No access/);
   advance("done");
   expect(readWork(dir, id).implementation_reports.map(r => r.author)).toEqual(wroteTests ? ["qa_engineer"] : []);
 });
 
 test("failed or unrelated verification permits handoff, but cannot satisfy a fix criterion", () => {
   const scr = create({ kind: "scr", title: "Correct empty export" });
-  call("scr_transition", { id: scr.id, to: "review" });
-  call("scr_transition", { id: scr.id, to: "approved", reason: "PO approved the fix" });
+  call("transition_scr", { id: scr.id, to: "review" });
+  call("transition_scr", { id: scr.id, to: "approved", reason: "PO approved the fix" });
   const { id } = create({ ...task, parent_id: scr.id, objective: "Correct export output", criteria: [{ text: "Empty list exports []" }] });
-  call("coordinate_transition_task", { id, to: "pre_task_sync" });
+  call("transition", { id, to: "pre_task_sync" });
   publishSync(id, 1);
-  for (const to of ["ready", "in_progress"]) call("coordinate_transition_task", { id, to });
-  const verify = args => call("verify_add_result", { id, reports: [args] }, "qa_engineer");
+  for (const to of ["ready", "in_progress"]) call("transition", { id, to });
+  const verify = args => call("add_result", { id, reports: [args] }, "qa_engineer");
   verify({ finding: "Text mode still works", verdict: "pass" });
-  call("coordinate_transition_task", { id, to: "in_verification" });
-  expect(() => call("coordinate_transition_task", { id, to: "post_task_sync" })).toThrow(/AC-1/);
+  call("transition", { id, to: "in_verification" });
+  expect(() => call("transition", { id, to: "post_task_sync" })).toThrow(/AC-1/);
   verify({ ac_ids: ["AC-1"], finding: "Returned null", verdict: "fail", observed_verdict: "fail" });
-  expect(() => call("coordinate_transition_task", { id, to: "post_task_sync" })).toThrow(/Retest F-2/);
+  expect(() => call("transition", { id, to: "post_task_sync" })).toThrow(/Retest F-2/);
 });
 
 test("old v2 technical records normalize on read and persist only on mutation; new inputs expose three tracks", () => {
@@ -122,14 +171,14 @@ test("old v2 technical records normalize on read and persist only on mutation; n
   const file = path.join(dir, record.path);
   const legacy = YAML.stringify({ ...readWork(dir, record.id), track: "implementation" });
   fs.writeFileSync(file, legacy);
-  expect(call("common_list", { track: "technical" }).items.map(i => i.id)).toEqual([record.id]);
+  expect(call("list", { track: "technical" }).items.map(i => i.id)).toEqual([record.id]);
   expect(readWork(dir, record.id).track).toBe("technical");
   expect(fs.readFileSync(file, "utf8")).toBe(legacy);
   const child = create({ kind: "subtask", parent_id: record.id, slice: "qa", title: "CLI checks" });
   expect(child.track).toBe("technical");
-  expect(call("define_update_brief", { id: record.id, title: "New name" }).track).toBe("technical");
+  expect(call("update_brief", { id: record.id, title: "New name" }).track).toBe("technical");
   expect(YAML.parse(fs.readFileSync(file, "utf8")).track).toBe("technical");
-  expect(workTools.nomadworks_work_define_create.input.properties.track.enum).toEqual(["technical", "investigation", "spec"]);
+  expect(workTools.nomadworks_work_create.input.properties.track.enum).toEqual(["technical", "investigation", "spec"]);
   expect(() => create({ ...task, track: "implementation" })).toThrow();
 });
 
@@ -142,12 +191,12 @@ test("status always includes every descendant, including beyond a list page, wit
   slice(outside.id);
   const children = Array.from({ length: 21 }, () => slice(parent.id));
   const child = children.at(-1);
-  call("verify_add_result", { id: parent.id, reports: [{ finding: "Pass", verdict: "pass", ac_ids: ["AC-1"] }] }, "tech_lead");
-  call("verify_add_result", { id: child.id, reports: [{ finding: "Broken export", verdict: "fail", ac_ids: ["AC-1"] }] }, "qa_engineer");
-  call("visual_add_review", { id: child.id, reports: [{ finding: "Clipped heading", verdict: "needs_fix_now" }] }, "ui_ux_designer");
-  call("implement_add_report", { id: child.id, reports: [{ summary: "Delivered" }] }, "developer");
-  call("coordinate_transition_task", { id: child.id, to: "blocked", reason: "Needs sample input" });
-  const status = id => call("common_get_status", { id }, "qa_engineer");
+  call("add_result", { id: parent.id, reports: [{ finding: "Pass", verdict: "pass", ac_ids: ["AC-1"] }] }, "tech_lead");
+  call("add_result", { id: child.id, reports: [{ finding: "Broken export", verdict: "fail", ac_ids: ["AC-1"] }] }, "qa_engineer");
+  call("add_review", { id: child.id, reports: [{ finding: "Clipped heading", verdict: "needs_fix_now" }] }, "ui_ux_designer");
+  call("add_report", { id: child.id, reports: [{ summary: "Delivered" }] }, "developer");
+  call("transition", { id: child.id, to: "blocked", reason: "Needs sample input" });
+  const status = id => call("get", { id }, "qa_engineer");
   const report = status(scr.id);
   expect(report.tree_read_complete).toBe(true);
   expect(report.read_errors).toEqual([]);
@@ -165,7 +214,7 @@ test("status always includes every descendant, including beyond a list page, wit
   });
   expect(status(child.id).children).toEqual([]);
   expect(status(outside.id).children).toHaveLength(1);
-  expect(() => call("common_get_status", { id: parent.id, scope: "subtree" })).toThrow();
+  expect(() => call("get", { id: parent.id, scope: "subtree" })).toThrow();
 });
 
 test("missing parents and unreadable children mark a tree incomplete without hiding readable records", () => {
@@ -179,7 +228,7 @@ test("missing parents and unreadable children mark a tree incomplete without hid
   fs.unlinkSync(path.join(dir, first.path));
   fs.writeFileSync(path.join(dir, broken.path), "broken: [");
   fs.mkdirSync(path.join(dir, path.dirname(second.path), `subtasks/${second.id}.bad`));
-  const result = call("common_get_status", { id: scr.id });
+  const result = call("get", { id: scr.id });
   expect(result.tree_read_complete).toBe(false);
   expect(result.read_errors.map(e => e.id).sort()).toEqual([first.id, broken.id, `${second.id}.bad`].sort());
   expect(result.children[0]).toMatchObject({ id: first.id, status: null, children: [{ id: orphan.id, status: "todo" }] });
@@ -189,9 +238,9 @@ test("missing parents and unreadable children mark a tree incomplete without hid
 test("stable criterion IDs survive reorder, wording changes, removal and replacement without stale credit", () => {
   const { id, criteria } = create({ ...task, criteria: [{ text: "Headers" }, { text: "Rows" }] });
   const [a, b] = criteria.map(({ id, text }) => ({ id, text }));
-  const set = entries => call("define_set_criteria", { id, criteria: entries }).criteria;
-  const get = () => call("common_get", { id, parts: ["coverage"] }).coverage;
-  const qa = args => call("verify_add_result", { id, reports: [{ finding: "Checked export", verdict: "pass", ...args }] }, "qa_engineer");
+  const set = entries => call("set_criteria", { id, criteria: entries }).criteria;
+  const get = () => call("get", { id, parts: ["coverage"] }).coverage;
+  const qa = args => call("add_result", { id, reports: [{ finding: "Checked export", verdict: "pass", ...args }] }, "qa_engineer");
   qa({ ac_ids: [a.id, b.id], evidence: "tests.log" });
   expect(set([b, a]).map(c => [c.id, c.revision])).toEqual([["AC-2", 1], ["AC-1", 1]]);
   expect(get()[0].reviewers.qa_engineer).toEqual({ finding_id: "F-1", verdict: "pass", evidence: "tests.log" });
@@ -213,8 +262,8 @@ test("stable criterion IDs survive reorder, wording changes, removal and replace
 
 test("exploratory failures survive unrelated passes; only a linked retest resolves the original finding", () => {
   const { id } = create({ ...task, criteria: [{ text: "Produces CSV" }, { text: "Quotes cells" }] });
-  const result = (args, agent = "qa_engineer") => call("verify_add_result", { id, reports: [{ finding: "Checked", verdict: "pass", ...args }] }, agent);
-  const status = () => call("common_get_status", { id }, "developer");
+  const result = (args, agent = "qa_engineer") => call("add_result", { id, reports: [{ finding: "Checked", verdict: "pass", ...args }] }, agent);
+  const status = () => call("get", { id }, "developer");
   result({ ac_ids: ["AC-1", "AC-2"], verdict: "fail" });
   result({ ac_ids: ["AC-1"], evidence: "lead.log" }, "tech_lead");
   expect(status().coverage[0].reviewers).toMatchObject({ qa_engineer: { verdict: "fail" }, tech_lead: { verdict: "pass" } });
@@ -236,28 +285,28 @@ test("exploratory failures survive unrelated passes; only a linked retest resolv
 
 test("approval alone requires nonblank free-text reason and failures leave no history", () => {
   const { id } = create({ kind: "scr", title: "Proposal" });
-  call("scr_transition", { id, to: "review" });
+  call("transition_scr", { id, to: "review" });
   for (const reason of [undefined, "", " \n"]) {
-    expect(() => call("scr_transition", { id, to: "approved", reason })).toThrow();
+    expect(() => call("transition_scr", { id, to: "approved", reason })).toThrow();
   }
-  expect(call("common_get_status", { id })).toMatchObject({ status: "review", next_owner: "Product Owner" });
+  expect(call("get", { id })).toMatchObject({ status: "review", next_owner: "Product Owner" });
   expect(readWork(dir, id).history).toHaveLength(1);
-  call("scr_transition", { id, to: "approved", reason: "PO approved in today's review" }, "business_analyst");
-  call("scr_transition", { id, to: "implemented" }, "workflow_runner");
-  expect(call("common_get_status", { id })).toMatchObject({ next_stage: null, next_action: null, can_advance: false });
+  call("transition_scr", { id, to: "approved", reason: "PO approved in today's review" }, "business_analyst");
+  call("transition_scr", { id, to: "implemented" }, "workflow_runner");
+  expect(call("get", { id })).toMatchObject({ next_stage: null, next_action: null, can_advance: false });
 });
 
 test("mini verification accepts Tech Lead coverage, but still reports an unrelated QA failure", () => {
   const { id } = create({ ...task, complexity: "tiny" });
   supplyDeliveryEvidence(id);
-  const status = () => call("common_get_status", { id }, "business_analyst", "mini");
-  const move = to => call("coordinate_transition_task", { id, to }, "product_manager", "mini");
+  const status = () => call("get", { id }, "business_analyst", "mini");
+  const move = to => call("transition", { id, to }, "product_manager", "mini");
   for (const state of ["pre_task_sync", "ready", "in_progress", "in_verification"]) move(state);
   expect(status()).toMatchObject({ next_stage: "post_task_sync", can_advance: true, outstanding_findings: [] });
-  call("verify_add_result", { id, reports: [{ verdict: "fail", finding: "Regression" }] }, "qa_engineer");
+  call("add_result", { id, reports: [{ verdict: "fail", finding: "Regression" }] }, "qa_engineer");
   expect(status().blockers).toEqual([{ owner: "qa_engineer", action: "Retest F-2 (fail): Regression" }]);
   expect(() => move("post_task_sync")).toThrow(/Retest F-2/);
-  call("coordinate_transition_task", { id, to: "blocked", reason: "Waiting for sample input" });
+  call("transition", { id, to: "blocked", reason: "Waiting for sample input" });
   expect(status()).toMatchObject({ blocked_from: "in_verification", reason: "Waiting for sample input", can_advance: false });
   move("in_verification");
   move("in_progress"); // unresolved evidence must never prevent a correction
@@ -268,19 +317,19 @@ test("mini verification accepts Tech Lead coverage, but still reports an unrelat
 test.each(["investigation", "spec"])("%s work does not need an implementation report or implementation signoffs", track => {
   const parent = track === "spec" ? create({ kind: "scr", title: "Proposal" }).id : null;
   const { id } = create({ ...task, track, ...(parent && { parent_id: parent }), objective: "Research", criteria: [{ text: "Report findings" }] });
-  const move = to => call("coordinate_transition_task", { id, to });
+  const move = to => call("transition", { id, to });
   move("pre_task_sync");
   const relative = `${discussionDir("roundtables", id)}/ROUNDTABLE-001.md`;
   fs.mkdirSync(path.dirname(path.join(dir, relative)), { recursive: true });
   fs.writeFileSync(path.join(dir, relative), "Agreed");
-  call("common_add_reference", { id, path: relative });
+  call("add_reference", { id, path: relative });
   for (const state of ["ready", "in_progress", "in_verification", "post_task_sync"]) move(state);
-  expect(call("common_get_status", { id }).blockers.map(b => b.action)).toEqual(["Link a published post-task sync summary."]);
+  expect(call("get", { id }).blockers.map(b => b.action)).toEqual(["Link a published post-task sync summary."]);
 });
 
 test("validator rejects inconsistent stable IDs, future revisions, dangling citations and invalid retest history", () => {
   const { id, path: relative } = create({ ...task, criteria: [{ text: "Readable" }] });
-  call("verify_add_result", { id, reports: [{ finding: "Checked", verdict: "pass", ac_ids: ["AC-1"] }] }, "tech_lead");
+  call("add_result", { id, reports: [{ finding: "Checked", verdict: "pass", ac_ids: ["AC-1"] }] }, "tech_lead");
   const original = readWork(dir, id);
   for (const corrupt of [
     item => item.criteria.push(item.criteria[0]), item => { item.verification[0].id = "F-2"; },
@@ -290,15 +339,15 @@ test("validator rejects inconsistent stable IDs, future revisions, dangling cita
     const item = structuredClone(original);
     corrupt(item);
     fs.writeFileSync(path.join(dir, relative), YAML.stringify(item));
-    expect(() => call("common_get_status", { id })).toThrow(/Invalid work item/);
+    expect(() => call("get", { id })).toThrow(/Invalid work item/);
   }
 });
 
 test("get_status previews exactly the missing forward gates through a full complex lifecycle", () => {
   const scr = create({ kind: "scr", title: "Export" });
   const { id } = create({ ...task, complexity: "complex", parent_id: scr.id });
-  const status = (teamMode = "full") => call("common_get_status", { id }, "qa_engineer", teamMode);
-  const advance = to => call("coordinate_transition_task", { id, to });
+  const status = (teamMode = "full") => call("get", { id }, "qa_engineer", teamMode);
+  const advance = to => call("transition", { id, to });
   const expectBlocked = pattern => {
     const s = status();
     expect(s).toMatchObject({ can_advance: false });
@@ -309,7 +358,7 @@ test("get_status previews exactly the missing forward gates through a full compl
   };
   const table = n => {
     const file = `${discussionDir("roundtables", id)}/ROUNDTABLE-00${n}.md`;
-    call("common_add_reference", { id, path: file });
+    call("add_reference", { id, path: file });
     return () => {
       fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
       fs.writeFileSync(path.join(dir, file), "Reviewed");
@@ -318,25 +367,25 @@ test("get_status previews exactly the missing forward gates through a full compl
   expect(status()).toMatchObject({ next_stage: "pre_task_sync", can_advance: true });
   advance("pre_task_sync");
   expectBlocked(/objective/);
-  call("define_update_brief", { id, objective: "Produce JSON" });
-  call("define_set_criteria", { id, criteria: [{ text: "Preserve order" }] });
+  call("update_brief", { id, objective: "Produce JSON" });
+  call("set_criteria", { id, criteria: [{ text: "Preserve order" }] });
   const publish = table(1);
   expectBlocked(/pre-task sync/);
   publish();
   expectBlocked(/approved parent SCR/);
-  call("scr_transition", { id: scr.id, to: "review" });
-  call("scr_transition", { id: scr.id, to: "approved", reason: "PO approved" });
+  call("transition_scr", { id: scr.id, to: "review" });
+  call("transition_scr", { id: scr.id, to: "approved", reason: "PO approved" });
   expectBlocked(/technical plan/);
   const child = create({ kind: "subtask", parent_id: id, slice: "logic", title: "Serializer" });
-  call("design_set_technical_plan", { id: child.id, text: "Use JSON encoding" }, "technical_architect");
+  call("set_technical_plan", { id: child.id, text: "Use JSON encoding" }, "technical_architect");
   expect(status("mini").blockers).toContainEqual(expect.objectContaining({ action: expect.stringMatching(/Rescope complex/) }));
   advance("ready");
   advance("in_progress");
   expectBlocked(/implementation report/);
-  call("implement_add_report", { id, reports: [{ summary: "JSON export complete" }] }, "developer");
+  call("add_report", { id, reports: [{ summary: "JSON export complete" }] }, "developer");
   advance("in_verification");
   expectBlocked(/AC-1/);
-  const check = (agent, args) => call("verify_add_result", { id, reports: [{ finding: "Export", verdict: "pass", ...args }] }, agent);
+  const check = (agent, args) => call("add_result", { id, reports: [{ finding: "Export", verdict: "pass", ...args }] }, agent);
   check("tech_lead", { ac_ids: ["AC-1"] });
   expectBlocked(/passing verification result/);
   check("qa_engineer", { finding: "Non-AC regression suite passed" });
@@ -348,7 +397,7 @@ test("get_status previews exactly the missing forward gates through a full compl
   table(2)();
   advance("awaiting_acceptance");
   expect(status()).toMatchObject({ next_owner: "product_manager", next_stage: "done", can_advance: true });
-  call("define_set_criteria", { id, criteria: [{ id: "AC-1", text: "Preserve order and duplicates" }] });
+  call("set_criteria", { id, criteria: [{ id: "AC-1", text: "Preserve order and duplicates" }] });
   expectBlocked(/AC-1/);
   advance("in_verification");
   for (const role of ["tech_lead", "qa_engineer"]) check(role, { ac_ids: ["AC-1"] });
@@ -361,10 +410,10 @@ test("get_status previews exactly the missing forward gates through a full compl
 // Supply the evidence prerequisites independently of the state-machine tests;
 // those tests exercise every edge, including correction and same-state no-ops.
 function supplyDeliveryEvidence(id) {
-  call("define_update_brief", { id, objective: "Export all entries" });
-  call("define_set_criteria", { id, criteria: [{ text: "Preserve order" }] });
-  call("implement_add_report", { id, reports: [{ summary: "Implemented" }] }, "developer");
-  call("verify_add_result", { id, reports: [{ finding: "Ordered", verdict: "pass", ac_ids: ["AC-1"], evidence: "test.log" }] }, "tech_lead");
+  call("update_brief", { id, objective: "Export all entries" });
+  call("set_criteria", { id, criteria: [{ text: "Preserve order" }] });
+  call("add_report", { id, reports: [{ summary: "Implemented" }] }, "developer");
+  call("add_result", { id, reports: [{ finding: "Ordered", verdict: "pass", ac_ids: ["AC-1"], evidence: "test.log" }] }, "tech_lead");
   for (const [index, stage] of ["pre_task_sync", "post_task_sync"].entries()) {
     const relative = `${discussionDir("roundtables", id)}/ROUNDTABLE-00${index + 1}.md`;
     fs.mkdirSync(path.dirname(path.join(dir, relative)), { recursive: true });
@@ -383,7 +432,7 @@ test("creates all three kinds at permanent paths with valid work-specific routin
   expect(() => create({ ...task, kind: "subtask", parent_id: child.id })).toThrow(/parent task/);
   expect(() => create({ ...task, parent_id: "SCR-003" })).toThrow(/No SCR-003/);
   expect(() => create({ kind: "task", title: "Incomplete" })).toThrow(/complexity/);
-  call("define_update_brief", { id: first.id, title: "Renamed" });
+  call("update_brief", { id: first.id, title: "Renamed" });
   expect(readWork(dir, first.id).criteria).toEqual([{ id: "AC-1", revision: 1, retired: false, text: "Quoted: 'a:b'\nSecond criterion." }]);
   expect(fs.existsSync(path.join(dir, first.path))).toBe(true);
 });
@@ -405,22 +454,22 @@ test("allocation sees local branches and other worktrees; listing never does", (
   fs.writeFileSync(path.join(other, "nomadworks/tasks/TASK-2026-12-07-075/task.yaml"), "");
   expect(create({ kind: "scr", title: "Today" }).id).toBe("SCR-043");
   expect(create(task).id).toBe("TASK-076");
-  expect(call("common_list", {}).items).toHaveLength(2);
+  expect(call("list", {}).items).toHaveLength(2);
 });
 
 test("separate updates preserve prose and attributed evidence, references link only once", () => {
   const { id } = create(task);
-  call("define_set_criteria", { id, criteria: [{ text: "Keep headers" }] }, "business_analyst");
-  call("design_set_technical_plan", { id, text: "Stream" }, "technical_architect");
-  call("coordinate_set_execution_plan", { id, text: "Build then test" }, "workflow_runner");
-  call("implement_add_report", { id, reports: [{ summary: "CSV ready" }] }, "developer");
-  call("verify_add_result", { id, reports: [
+  call("set_criteria", { id, criteria: [{ text: "Keep headers" }] }, "business_analyst");
+  call("set_technical_plan", { id, text: "Stream" }, "technical_architect");
+  call("set_execution_plan", { id, text: "Build then test" }, "workflow_runner");
+  call("add_report", { id, reports: [{ summary: "CSV ready" }] }, "developer");
+  call("add_result", { id, reports: [
     { finding: "Missing header", verdict: "fail" }, { finding: "Header present", verdict: "pass", evidence: "test.log" }
   ] }, "qa_engineer");
-  call("visual_add_review", { id, reports: [{ finding: "Readable", verdict: "good" }] }, "ui_ux_designer");
-  call("decision_record", { id, decision: "Use CSV", reason: "PO request", decided_by: "Product Owner" }, "business_analyst");
-  for (let i = 0; i < 2; i++) call("common_add_reference", { id, path: "discussions/table.md" });
-  call("common_add_note", { id, text: "reviewed" }, "roundtable_host");
+  call("add_review", { id, reports: [{ finding: "Readable", verdict: "good" }] }, "ui_ux_designer");
+  call("record_decision", { id, decision: "Use CSV", reason: "PO request", decided_by: "Product Owner" }, "business_analyst");
+  for (let i = 0; i < 2; i++) call("add_reference", { id, path: "discussions/table.md" });
+  call("add_note", { id, text: "reviewed" }, "roundtable_host");
   const item = readWork(dir, id);
   expect(item.technical_plan).toBe("Stream");
   expect(item.execution_plan).toBe("Build then test");
@@ -435,7 +484,7 @@ test("separate updates preserve prose and attributed evidence, references link o
     decided_by: "Product Owner" }]);
   expect(item.references).toHaveLength(1);
   expect(item.notes[0].author).toBe("roundtable_host");
-  expect(call("common_get", { id, parts: ["criteria"] })).toEqual({ id, criteria: [{ id: "AC-1", text: "Keep headers", revision: 1, retired: false }] });
+  expect(call("get", { id, parts: ["criteria"] })).toMatchObject({ id, criteria: [{ id: "AC-1", text: "Keep headers", revision: 1, retired: false }] });
 });
 
 test("routing updates change only supplied fields and reject invalid edits without writing", () => {
@@ -443,7 +492,7 @@ test("routing updates change only supplied fields and reject invalid edits witho
   const child = create({ kind: "subtask", title: "Verify", parent_id: parent.id, slice: "qa" });
   for (const record of [parent, child]) {
     const before = readWork(dir, record.id);
-    const change = args => call("define_update_routing", { id: record.id, ...args }, "technical_architect");
+    const change = args => call("update_routing", { id: record.id, ...args }, "technical_architect");
     change({ track: "investigation" });
     const expected = { ...before, track: "investigation" };
     expect(readWork(dir, record.id)).toEqual(expected);
@@ -453,7 +502,7 @@ test("routing updates change only supplied fields and reject invalid edits witho
     }
   }
   const scr = create({ kind: "scr", title: "Export spec" });
-  expect(() => call("define_update_routing", { id: scr.id, slice: "docs" })).toThrow(/tasks and subtasks/);
+  expect(() => call("update_routing", { id: scr.id, slice: "docs" })).toThrow(/tasks and subtasks/);
 });
 
 test("closing or reopening a parent does not advance, close or reopen its subtasks", () => {
@@ -462,19 +511,19 @@ test("closing or reopening a parent does not advance, close or reopen its subtas
   const sibling = create({ kind: "subtask", title: "Docs", parent_id: parent.id, slice: "docs" });
   supplyDeliveryEvidence(parent.id);
   supplyDeliveryEvidence(child.id);
-  const move = (id, to) => call("coordinate_transition_task", { id, to, reason: "Lifecycle check" });
+  const move = (id, to) => call("transition", { id, to, reason: "Lifecycle check" });
   const delivery = ["pre_task_sync", "ready", "in_progress", "in_verification", "post_task_sync", "awaiting_acceptance"];
   for (const stage of delivery) move(parent.id, stage);
   move(parent.id, "done");
-  expect(call("common_list", { parent_id: parent.id, status: "todo" }).items.map(i => i.id)).toEqual([child.id, sibling.id]);
+  expect(call("list", { parent_id: parent.id, status: "todo" }).items.map(i => i.id)).toEqual([child.id, sibling.id]);
   for (const stage of delivery) move(child.id, stage);
-  expect(() => call("coordinate_transition_task", { id: child.id, to: "done" }, "workflow_runner")).toThrow(/Only PMA/);
+  expect(() => call("transition", { id: child.id, to: "done" }, "workflow_runner")).toThrow(/Only PMA/);
   move(child.id, "done");
   move(parent.id, "in_verification");
   expect(readWork(dir, child.id)).toMatchObject({ parent_id: parent.id, status: "done", pma_disposition: "accepted" });
-  expect(() => call("coordinate_transition_task", { id: child.id, to: "in_progress" }, "workflow_runner")).toThrow(/Only PMA/);
+  expect(() => call("transition", { id: child.id, to: "in_progress" }, "workflow_runner")).toThrow(/Only PMA/);
   move(child.id, "in_progress");
-  expect(call("common_get", { id: child.id, parts: ["all"] })).toMatchObject({
+  expect(call("get", { id: child.id, parts: ["all"] })).toMatchObject({
     status: "in_progress", pma_disposition: null, history: [...delivery, "done", "in_progress"].map(to =>
       expect.objectContaining({ author: "product_manager", reason: "Lifecycle check", to }))
   });
@@ -489,7 +538,7 @@ test("a competing process cannot overwrite an active writer; retry preserves bot
     import { workTools } from ${JSON.stringify(module)};
     const [worktree, id] = process.argv.slice(1);
     try {
-      workTools.nomadworks_work_common_add_note.execute({ id, text: "second" }, { worktree, agent: "qa_engineer" });
+      workTools.nomadworks_work_update.execute({ id, operations: [{ action: "add_note", text: "second" }] }, { worktree, agent: "qa_engineer" });
       console.log("written");
     } catch (error) {
       if (error.code !== "EEXIST") throw error;
@@ -508,18 +557,18 @@ test("a competing process cannot overwrite an active writer; retry preserves bot
 
 test("bounded pagination filters by metadata with stable cursors", () => {
   for (let i = 0; i < 3; i++) create(task);
-  call("coordinate_assign", { id: "TASK-002", assigned_to: "developer" });
-  const page = call("common_list", { query: "EXPORT", slice: "logic", limit: 2 });
+  call("assign", { id: "TASK-002", assigned_to: "developer" });
+  const page = call("list", { query: "EXPORT", slice: "logic", limit: 2 });
   expect(page.next_cursor).toBe("TASK-002");
-  expect(call("common_list", { cursor: page.next_cursor }).items.map(item => item.id)).toEqual(["TASK-003"]);
-  expect(call("common_list", { assigned_to: "developer" }).items).toHaveLength(1);
-  expect(() => call("common_list", { limit: 101 })).toThrow();
+  expect(call("list", { cursor: page.next_cursor }).items.map(item => item.id)).toEqual(["TASK-003"]);
+  expect(call("list", { assigned_to: "developer" }).items).toHaveLength(1);
+  expect(() => call("list", { limit: 101 })).toThrow();
 });
 
 test("task state machine supports blocking, resuming, correction, acceptance and reopening in place", () => {
   const { id } = create({ ...task, complexity: "tiny" });
   supplyDeliveryEvidence(id);
-  const move = to => call("coordinate_transition_task", { id, to });
+  const move = to => call("transition", { id, to });
   expect(() => move("done")).toThrow(/Cannot transition/);
   for (const state of ["pre_task_sync", "blocked"]) move(state);
   expect(() => move("in_progress")).toThrow(/Cannot transition/);
@@ -535,7 +584,7 @@ test("task state machine supports blocking, resuming, correction, acceptance and
 
 test("SCR transitions use their own lifecycle; the runner can mark delivery implemented only", () => {
   const { id } = create({ kind: "scr", title: "Spec" });
-  const move = (to, agent) => call("scr_transition", { id, to, reason: "PO decision" }, agent);
+  const move = (to, agent) => call("transition_scr", { id, to, reason: "PO decision" }, agent);
   expect(() => move("approved")).toThrow(/Cannot transition/);
   move("review", "business_analyst");
   expect(() => move("approved", "workflow_runner")).toThrow(/only mark/);
@@ -567,7 +616,7 @@ test.each(Object.keys(taskTransitions))("task transitions from %s obey stage and
   for (const agent of ["product_manager", "workflow_runner"]) {
     for (const to of Object.keys(taskTransitions)) {
       fs.writeFileSync(file, original);
-      const move = () => call("coordinate_transition_task", { id, to, reason: "Reviewed" }, agent);
+      const move = () => call("transition", { id, to, reason: "Reviewed" }, agent);
       if (from === to) {
         expect(move().status).toBe(from);
         expect(fs.readFileSync(file, "utf8")).toBe(original);
@@ -593,7 +642,7 @@ test.each(Object.keys(scrTransitions))("SCR transitions from %s obey stage and r
   for (const agent of ["business_analyst", "product_manager", "workflow_runner"]) {
     for (const to of Object.keys(scrTransitions)) {
       fs.writeFileSync(file, original);
-      const move = () => call("scr_transition", { id, to, reason: "Reviewed" }, agent);
+      const move = () => call("transition_scr", { id, to, reason: "Reviewed" }, agent);
       if ((agent === "workflow_runner" && to !== "implemented") || (from !== to && !scrTransitions[from].includes(to))) {
         expect(move).toThrow();
         expect(fs.readFileSync(file, "utf8")).toBe(original);
@@ -613,7 +662,7 @@ test("invalid YAML, schema, identity, symlinks and concurrent writes cannot over
   const file = path.join(dir, relative);
   const item = readWork(dir, id);
   const original = fs.readFileSync(file, "utf8");
-  const note = () => call("common_add_note", { id, text: "Hello" });
+  const note = () => call("add_note", { id, text: "Hello" });
   fs.writeFileSync(`${file}.lock`, "busy");
   expect(note).toThrow(/EEXIST/);
   expect(fs.readFileSync(file, "utf8")).toBe(original);
@@ -629,5 +678,5 @@ test("invalid YAML, schema, identity, symlinks and concurrent writes cannot over
   fs.unlinkSync(file);
   fs.symlinkSync(path.join(dir, "codemap.yml"), file);
   expect(note).toThrow(/regular work file/);
-  expect(() => call("common_get", { id: "../TASK-001" })).toThrow();
+  expect(() => call("get", { id: "../TASK-001" })).toThrow();
 });

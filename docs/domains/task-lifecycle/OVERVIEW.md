@@ -56,7 +56,7 @@ This domain does not include:
 - select the required specialist quorum
 - define objective and acceptance criteria
 - decompose complex work when needed
-- execute and verify the task; PMA closes it by transition. Use `nomadworks_work_common_list` filtered by status to find closed work at its permanent ID.
+- execute and verify the task; PMA closes it by transition. Use `nomadworks_work_list` filtered by status to find closed work at its permanent ID.
 
 ## Related Documents
 

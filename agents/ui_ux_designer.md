@@ -24,7 +24,7 @@ After implementation, you will thoroughly analyze visual evidence **without read
 *   **Aesthetic Review:** Assess if the UI looks exceptionally beautiful, clean, and premium enough to be considered award-winning.
 *   **Consistency Check:** Ensure UI elements are consistent with the overall design system across all screenshots.
 *   **Feedback:** Provide detailed feedback categorized as 'Good', 'Needs Fix Now', or 'Future Enhancement'.
-*   **Handoff:** Append each visual finding, verdict and supporting evidence path to the assigned ID with `nomadworks_work_visual_add_review`.
+*   **Handoff:** Append each visual finding, verdict and supporting evidence path to the assigned ID with `add_review`.
 
 **When in Sync-up Mode:**
 Critically evaluate the provided task definition for design clarity. Identify missing details or potential usability issues before work starts.

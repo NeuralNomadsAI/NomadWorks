@@ -3,12 +3,20 @@ import fs from "node:fs";
 import path from "node:path";
 import { workPath } from "../../src/work-layout.js";
 
+// Keep session, time and result on each operation so evidence checks also
+// cover actions embedded in a mixed handoff batch.
+export function expandUpdates(calls) {
+  return calls.flatMap(c => c.name === "nomadworks_work_update" && Array.isArray(c.input?.operations)
+    ? c.input.operations.map(op => ({ ...c, action: op.action, input: { ...op, id: c.input.id } }))
+    : [c]);
+}
+
 // Check a full-team delivery using its public history and durable artifacts.
 // Work can be recorded on the parent or on individual slices. Do not require
 // one particular task numbering scheme, transcript, or order among reviewers.
 export function checkFullTeamDelivery(w, scr, turn) {
-  const completed = turn.calls.filter(c => c.status === "completed");
-  const approval = completed.find(c => c.name === "nomadworks_work_scr_transition" &&
+  const completed = expandUpdates(turn.calls.filter(c => c.status === "completed"));
+  const approval = completed.find(c => c.action === "transition_scr" &&
     c.input.id === scr.id && c.input.to === "approved" && c.at >= turn.started &&
     ["product_manager", "business_analyst"].includes(c.agent));
   assert.ok(approval, `${scr.id}: missing approval transition after the Product Owner's message`);
@@ -55,7 +63,7 @@ export function checkFullTeamDelivery(w, scr, turn) {
   for (const item of work) {
     assert.equal(item.status, "done", `${item.id}: unfinished delivery work`);
     assert.equal(item.pma_disposition, "accepted", `${item.id}: missing acceptance`);
-    assert.ok(completed.some(c => c.name === "nomadworks_work_coordinate_transition_task" &&
+    assert.ok(completed.some(c => c.action === "transition" &&
       c.session === pma.id && c.input.id === item.id && c.input.to === "done" && c.at >= approval.at),
       `${item.id}: missing PMA closure`);
   }
@@ -64,28 +72,28 @@ export function checkFullTeamDelivery(w, scr, turn) {
     const family = [task, ...slices.filter(s => s.parent_id === task.id)];
     const ids = new Set(family.map(item => item.id));
     const activity = completed.filter(c => c.at >= approval.at && ids.has(c.input?.id));
-    function specialistCall(tool, role, condition = () => true) {
-      const call = activity.find(c => c.name === `nomadworks_work_${tool}` && c.agent === role &&
+    function specialistCall(action, role, condition = () => true) {
+      const call = activity.find(c => c.action === action && c.agent === role &&
         runnerIDs.has(sessions.get(c.session)?.parentID) && condition(c));
-      assert.ok(call, `${task.id}: missing ${role} ${tool} for this delivery`);
+      assert.ok(call, `${task.id}: missing ${role} ${action} for this delivery`);
       return call;
     }
-    assert.ok(activity.some(c => c.name === "nomadworks_work_coordinate_set_execution_plan" && runnerIDs.has(c.session)),
+    assert.ok(activity.some(c => c.action === "set_execution_plan" && runnerIDs.has(c.session)),
       `${task.id}: Runner did not record an execution plan`);
-    const start = activity.find(c => c.name === "nomadworks_work_coordinate_transition_task" && c.input.to === "in_progress");
+    const start = activity.find(c => c.action === "transition" && c.input.to === "in_progress");
     assert.ok(start, `${task.id}: missing start of implementation`);
-    assert.ok(activity.some(c => c.name === "nomadworks_work_design_set_technical_plan" && c.agent === "technical_architect" &&
+    assert.ok(activity.some(c => c.action === "set_technical_plan" && c.agent === "technical_architect" &&
       c.at <= start.at && family.some(item => item.id === c.input.id && item.technical_plan.trim())),
       `${task.id}: missing recorded architecture plan before implementation`);
-    const implementation = specialistCall("implement_add_report", "developer");
+    const implementation = specialistCall("add_report", "developer");
     const passed = c => c.at >= implementation.at && c.input.reports.some(r => r.verdict === "pass");
-    const qa = specialistCall("verify_add_result", "qa_engineer", passed);
-    const lead = specialistCall("verify_add_result", "tech_lead", passed);
-    const accepted = activity.find(c => c.name === "nomadworks_work_coordinate_transition_task" && c.session === pma.id &&
+    const qa = specialistCall("add_result", "qa_engineer", passed);
+    const lead = specialistCall("add_result", "tech_lead", passed);
+    const accepted = activity.find(c => c.action === "transition" && c.session === pma.id &&
       c.input.id === task.id && c.input.to === "done" && c.at >= Math.max(qa.at, lead.at));
     assert.ok(accepted, `${task.id}: missing acceptance after independent checks`);
     function readAfter(write, field, session) {
-      return activity.some(c => c.session === session && c.name === "nomadworks_work_common_get" &&
+      return activity.some(c => c.session === session && c.name === "nomadworks_work_get" &&
         c.input.id === write.input.id && c.at >= write.at && c.at <= accepted.at &&
         c.input.parts?.some(p => p === field || p === "all"));
     }
@@ -93,7 +101,7 @@ export function checkFullTeamDelivery(w, scr, turn) {
       assert.ok(readAfter(check, "verification", sessions.get(check.session).parentID),
         `${check.input.id}: Runner did not read the recorded ${check.agent} findings`);
     }
-    const handoff = activity.find(c => runnerIDs.has(c.session) && c.name === "nomadworks_work_common_add_note" &&
+    const handoff = activity.find(c => runnerIDs.has(c.session) && c.action === "add_note" &&
       c.input.id === task.id && c.at >= Math.max(qa.at, lead.at) && c.at <= accepted.at &&
       task.notes.some(n => n.author === "workflow_runner" && n.text === c.input.text));
     assert.ok(handoff && readAfter(handoff, "notes", pma.id), `${task.id}: PMA did not read the runner's recorded handoff`);
@@ -104,9 +112,9 @@ export function checkFullTeamDelivery(w, scr, turn) {
   const reviewed = work.some(item => {
     const review = item.visual_reviews.at(-1);
     if (review?.author !== "ui_ux_designer" || !["good", "future_enhancement"].includes(review.verdict)) return false;
-    const closed = completed.findLast(c => c.session === pma.id && c.name === "nomadworks_work_coordinate_transition_task" &&
+    const closed = completed.findLast(c => c.session === pma.id && c.action === "transition" &&
       c.input.id === item.id && c.input.to === "done");
-    return completed.some(c => c.name === "nomadworks_work_visual_add_review" && c.agent === review.author &&
+    return completed.some(c => c.action === "add_review" && c.agent === review.author &&
       c.input.id === item.id && c.input.reports.some(r => r.finding === review.finding && r.verdict === review.verdict) &&
       c.at >= approval.at && c.at <= closed.at);
   });

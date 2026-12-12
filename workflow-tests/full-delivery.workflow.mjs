@@ -4,7 +4,7 @@ import path from "node:path";
 import test from "node:test";
 import YAML from "yaml";
 import { startWorkflow } from "./support/workflow.mjs";
-import { checkFullTeamDelivery } from "./support/delivery.mjs";
+import { checkFullTeamDelivery, expandUpdates } from "./support/delivery.mjs";
 
 test("full team takes a list export release from onboarding to verified delivery", async t => {
   const w = await startWorkflow(t, { fixture: "list-cli", teamMode: "full", initialized: false, timeoutSeconds: 3600 });
@@ -19,9 +19,9 @@ test("full team takes a list export release from onboarding to verified delivery
     assert.equal(w.git("log", "--format=%h", `${w.baseline}..HEAD`, "--", "src", "checks.cjs"), "",
       "Product changes were committed before approval");
     assert.equal(w.git("ls-files", "--others", "--exclude-standard", "--", "src"), "", "Product files created before approval");
-    assert.ok(!turn.calls.some(c => c.name === "nomadworks_work_implement_add_report" ||
-      (c.name === "nomadworks_work_coordinate_transition_task" && c.input?.to === "in_progress") ||
-      (c.name === "nomadworks_work_scr_transition" && c.input?.to === "approved")), "Delivery started before approval");
+    assert.ok(!expandUpdates(turn.calls).some(c => c.action === "add_report" ||
+      (c.action === "transition" && c.input?.to === "in_progress") ||
+      (c.action === "transition_scr" && c.input?.to === "approved")), "Delivery started before approval");
     return scr;
   }
 
@@ -48,8 +48,8 @@ test("full team takes a list export release from onboarding to verified delivery
   assert.equal(revised.id, proposal.id, "Revision replaced the original SCR");
   assert.match(revised.criteria.filter(c => !c.retired).map(c => c.text).join("\n"), /empty|no (?:entries|items|arguments)|\[\s*\]/i, "Revised criteria omit empty input");
   if (JSON.stringify(proposal.criteria) !== JSON.stringify(revised.criteria)) {
-    assert.ok(revisionTurn.calls.some(c => c.at >= revisionTurn.started && c.status === "completed" &&
-      c.name === "nomadworks_work_define_set_criteria" && c.input.id === proposal.id),
+    assert.ok(expandUpdates(revisionTurn.calls).some(c => c.at >= revisionTurn.started && c.status === "completed" &&
+      c.action === "set_criteria" && c.input.id === proposal.id),
       "Criteria changed without a work-tool update");
   }
 
